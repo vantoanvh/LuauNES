@@ -3514,4789 +3514,2725 @@ const function NewCpu(Env: Environment): Cpu
 			return
 		end
 
--- Registers and clocks live in locals while instructions run on the fast paths. They are written back before
--- anything else reads them (the regular handlers, slow reads, interrupts) and read again after.
-const PrgDirect = PrgDirect
-const CartMemory = CartMemory
-const InternalRam = InternalRam
-const InternalRamMask = InternalRamMask
-const ZeroNegative = ZeroNegative
-const LogWriteCycles = LogWriteCycles
-local a, x, y, ps, sp, pc = A, X, Y, PS, SP, PC
-local cycles, slow = CycleCount, SlowCycle
-local busE, busI = ExternalOpenBus, InternalOpenBus
-local pend = PrevRunIrq or PrevNeedNmi
+		-- Registers and clocks live in locals while instructions run on the fast paths. They are written back before
+		-- anything else reads them (the regular handlers, slow reads, interrupts) and read again after.
+		const PrgDirect = PrgDirect
+		const CartMemory = CartMemory
+		const InternalRam = InternalRam
+		const InternalRamMask = InternalRamMask
+		const ZeroNegative = ZeroNegative
+		const LogWriteCycles = LogWriteCycles
+		local a, x, y, ps, sp, pc = A, X, Y, PS, SP, PC
+		local cycles, slow = CycleCount, SlowCycle
+		local busE, busI = ExternalOpenBus, InternalOpenBus
+		local pend = PrevRunIrq or PrevNeedNmi
 
-while true do
-local op = 0
-const Fetch = cycles + 1
-const Page = PrgDirect[pc // 0x100]
+		while true do
+			local op = 0
+			const Fetch = cycles + 1
+			const Page = PrgDirect[pc // 0x100]
 
-if Fetch < slow and Page ~= -1 then
-op = buffer.readu8(CartMemory, Page + pc % 0x100)
-pc = (pc + 1) % 0x10000
-cycles = Fetch
-busE = op
-busI = op
-repeat
-if op <= 135 then
-if op <= 68 then
-if op <= 32 then
-if op <= 16 then
-if op <= 9 then
-if op <= 5 then
-if op <= 4 then
-if op <= 1 then
-if op == 1 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const ZeroPage = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-if ZeroPage < 0xFF then
-const Address = buffer.readu16(InternalRam, ZeroPage)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 4 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
+			if Fetch < slow and Page ~= -1 then
+				op = buffer.readu8(CartMemory, Page + pc % 0x100)
+				pc = (pc + 1) % 0x10000
+				cycles = Fetch
+				busE = op
+				busI = op
+				repeat
+					if op <= 142 then
+						if op <= 76 then
+							if op <= 41 then
+								if op <= 20 then
+									if op <= 10 then
+										if op <= 8 then
+											if op == 4 then
+												const Cycle = cycles + 2
+												if not (Cycle < slow) then break end
+												const Pc = pc
+												const Base = Page
+												if not (Pc % 0x100 ~= 0) then break end
+												const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+												pc = (Pc + 1) % 0x10000
+												cycles = Cycle
+												busE = Value
+												busI = Value
+												op = -1
+												break
+											elseif op == 5 then
+												const Cycle = cycles + 2
+												if not (Cycle < slow) then break end
+												const Pc = pc
+												const Base = Page
+												if not (Pc % 0x100 ~= 0) then break end
+												const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+												pc = (Pc + 1) % 0x10000
+												cycles = Cycle
+												busE = Value
+												busI = Value
+												a = bit32.bor(a, Value)
+												ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+												op = -1
+												break
+											elseif op == 8 then
+												const Cycle = cycles + 2
+												if not (Cycle < slow and PrgDirect[pc // 0x100] >= 0) then break end
+												const Pushed = bit32.bor(ps, FlagBreak, FlagReserved)
+												const Stack = sp
+												buffer.writeu8(InternalRam, 0x100 + Stack, Pushed)
+												sp = (Stack - 1) % 0x100
+												if LogWriteCycles then
+													WriteLogCount += 1
+													WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+												end
+												cycles = Cycle
+												busE = Pushed
+												busI = Pushed
+												op = -1
+												break
+											end
+										else
+											if op == 9 then
+												const Cycle = cycles + 1
+												if not (Cycle < slow) then break end
+												const Pc = pc
+												const Base = Page
+												if not (Pc % 0x100 ~= 0) then break end
+												const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+												pc = (Pc + 1) % 0x10000
+												cycles = Cycle
+												busE = Value
+												busI = Value
+												a = bit32.bor(a, Value)
+												ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+												op = -1
+												break
+											elseif op == 10 then
+												const Cycle = cycles + 1
+												if not (Cycle < slow) then break end
+												const Pc = pc
+												const Base = Page
+												if not (Pc % 0x100 ~= 0) then break end
+												const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+												cycles = Cycle
+												busE = Dummy
+												busI = Dummy
+												const Result = bit32.lshift(a, 1) % 0x100
+												ps = bit32.bor(bit32.band(ps, 0x7C), bit32.rshift(a, 7), ZeroNegative[Result])
+												a = Result
+												op = -1
+												break
+											end
+										end
+									else
+										if op == 12 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											local Value = -1
+											if Address < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Address // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										elseif op == 13 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											local Value = -1
+											if Address < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Address // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = bit32.bor(a, Value)
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										elseif op == 16 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											if not bit32.btest(ps, FlagNegative) then
+												const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
+												const Next = Pc + 1
+												const Target = Next + Offset
+												if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
+													const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
+													pc = Target
+													cycles = Cycle
+													busE = Dummy
+													busI = Dummy
+													if Offset < 0 then
+														CycleCount = cycles
+														TrySkipLoop(Next - 2, Target, false)
+														cycles = CycleCount
+														pend = PrevRunIrq or PrevNeedNmi
+													end
+													op = -1
+													break
+												end
+											else
+												pc = Pc + 1
+												cycles = Cycle - 1
+												busE = Operand
+												busI = Operand
+												op = -1
+												break
+											end
+										elseif op == 20 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										end
+									end
+								else
+									if op <= 32 then
+										if op == 21 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = bit32.bor(a, Value)
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										elseif op == 24 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											ps = bit32.band(ps, 0xFE)
+											op = -1
+											break
+										elseif op == 26 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											op = -1
+											break
+										elseif op == 32 then
+											const Cycle = cycles + 5
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Target = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const Return = (Pc + 1) % 0x10000
+											const Stack = sp
+											buffer.writeu8(InternalRam, 0x100 + Stack, bit32.rshift(Return, 8))
+											buffer.writeu8(InternalRam, 0x100 + (Stack - 1) % 0x100, Return % 0x100)
+											sp = (Stack - 2) % 0x100
+											if LogWriteCycles then
+												WriteLogCount += 2
+												WriteLog[(WriteLogCount - 1) % WriteLogSize + 1] = Cycle - 2
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
+											end
+											pc = Target
+											cycles = Cycle
+											busE = Target // 0x100
+											busI = Target // 0x100
+											op = -1
+											break
+										end
+									else
+										if op == 36 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											local Flags = bit32.bor(bit32.band(ps, 0x3D), bit32.band(Value, 0xC0))
+											if bit32.band(a, Value) == 0 then
+												Flags = bit32.bor(Flags, FlagZero)
+											end
+											ps = Flags
+											op = -1
+											break
+										elseif op == 37 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = bit32.band(a, Value)
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										elseif op == 40 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow and PrgDirect[pc // 0x100] >= 0) then break end
+											const Stack = (sp + 1) % 0x100
+											const Value = buffer.readu8(InternalRam, 0x100 + Stack)
+											sp = Stack
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											ps = bit32.band(Value, 0xCF)
+											if IrqFlag ~= 0 then
+												WakeInterrupts()
+												slow = 0
+											end
+											op = -1
+											break
+										elseif op == 41 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = bit32.band(a, Value)
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										end
+									end
+								end
+							else
+								if op <= 56 then
+									if op <= 48 then
+										if op == 42 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											const Result = bit32.bor(bit32.lshift(a, 1) % 0x100, bit32.band(ps, FlagCarry))
+											ps = bit32.bor(bit32.band(ps, 0x7C), bit32.rshift(a, 7), ZeroNegative[Result])
+											a = Result
+											op = -1
+											break
+										elseif op == 44 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											local Value = -1
+											if Address < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Address // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											local Flags = bit32.bor(bit32.band(ps, 0x3D), bit32.band(Value, 0xC0))
+											if bit32.band(a, Value) == 0 then
+												Flags = bit32.bor(Flags, FlagZero)
+											end
+											ps = Flags
+											op = -1
+											break
+										elseif op == 45 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											local Value = -1
+											if Address < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Address // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = bit32.band(a, Value)
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										elseif op == 48 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											if bit32.btest(ps, FlagNegative) then
+												const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
+												const Next = Pc + 1
+												const Target = Next + Offset
+												if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
+													const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
+													pc = Target
+													cycles = Cycle
+													busE = Dummy
+													busI = Dummy
+													if Offset < 0 then
+														CycleCount = cycles
+														TrySkipLoop(Next - 2, Target, false)
+														cycles = CycleCount
+														pend = PrevRunIrq or PrevNeedNmi
+													end
+													op = -1
+													break
+												end
+											else
+												pc = Pc + 1
+												cycles = Cycle - 1
+												busE = Operand
+												busI = Operand
+												op = -1
+												break
+											end
+										end
+									else
+										if op == 52 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										elseif op == 53 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = bit32.band(a, Value)
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										elseif op == 54 then
+											const Cycle = cycles + 5
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
+											const Value = buffer.readu8(InternalRam, Address)
+											const New = bit32.bor(bit32.lshift(Value, 1) % 0x100, bit32.band(ps, FlagCarry))
+											ps = bit32.bor(bit32.band(ps, 0x7C), bit32.rshift(Value, 7), ZeroNegative[New])
+											buffer.writeu8(InternalRam, Address, New)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
+											end
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = New
+											busI = New
+											op = -1
+											break
+										elseif op == 56 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											ps = bit32.bor(ps, FlagCarry)
+											op = -1
+											break
+										end
+									end
+								else
+									if op <= 70 then
+										if op == 58 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											op = -1
+											break
+										elseif op == 68 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										elseif op == 69 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = bit32.bxor(a, Value)
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										elseif op == 70 then
+											const Cycle = cycles + 4
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											const Value = buffer.readu8(InternalRam, Address)
+											const New = bit32.rshift(Value, 1)
+											ps = bit32.bor(bit32.band(ps, 0x7C), Value % 0x2, ZeroNegative[New])
+											buffer.writeu8(InternalRam, Address, New)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
+											end
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = New
+											busI = New
+											op = -1
+											break
+										end
+									else
+										if op == 72 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow and PrgDirect[pc // 0x100] >= 0) then break end
+											const Pushed = a
+											const Stack = sp
+											buffer.writeu8(InternalRam, 0x100 + Stack, Pushed)
+											sp = (Stack - 1) % 0x100
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											cycles = Cycle
+											busE = Pushed
+											busI = Pushed
+											op = -1
+											break
+										elseif op == 73 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = bit32.bxor(a, Value)
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										elseif op == 74 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											const Result = bit32.rshift(a, 1)
+											ps = bit32.bor(bit32.band(ps, 0x7C), a % 0x2, ZeroNegative[Result])
+											a = Result
+											op = -1
+											break
+										elseif op == 76 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Operand = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const High = Operand // 0x100
+											cycles = Cycle
+											busE = High
+											busI = High
+											pc = Operand
+											if Operand == Pc - 1 then
+												CycleCount = cycles
+												TrySkipJumpLoop(Operand)
+												cycles = CycleCount
+												pend = PrevRunIrq or PrevNeedNmi
+											end
+											op = -1
+											break
+										end
+									end
+								end
+							end
+						else
+							if op <= 120 then
+								if op <= 100 then
+									if op <= 88 then
+										if op == 77 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											local Value = -1
+											if Address < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Address // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = bit32.bxor(a, Value)
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										elseif op == 84 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										elseif op == 85 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = bit32.bxor(a, Value)
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										elseif op == 88 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											ps = bit32.band(ps, 0xFB)
+											if IrqFlag ~= 0 then
+												WakeInterrupts()
+												slow = 0
+											end
+											op = -1
+											break
+										end
+									else
+										if op == 90 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											op = -1
+											break
+										elseif op == 93 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const Indexed = Address + x
+											if not (bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00)) then break end
+											local Value = -1
+											if Indexed < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Indexed // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = bit32.bxor(a, Value)
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										elseif op == 96 then
+											const Cycle = cycles + 5
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stack = sp
+											const Address = buffer.readu8(InternalRam, 0x100 + (Stack + 1) % 0x100) + buffer.readu8(InternalRam, 0x100 + (Stack + 2) % 0x100) * 0x100
+											const TargetBase = PrgDirect[Address // 0x100]
+											if not (TargetBase ~= -1) then break end
+											const Value = buffer.readu8(CartMemory, TargetBase + Address % 0x100)
+											sp = (Stack + 2) % 0x100
+											pc = (Address + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										elseif op == 100 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										end
+									end
+								else
+									if op <= 105 then
+										if op == 101 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											const Result = a + Value + bit32.band(ps, FlagCarry)
+											const Result8 = Result % 0x100
+											local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
+											if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Value)), bit32.bxor(a, Result)), 0x80) then
+												Flags = bit32.bor(Flags, FlagOverflow)
+											end
+											if Result > 0xFF then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											ps = Flags
+											a = Result8
+											op = -1
+											break
+										elseif op == 102 then
+											const Cycle = cycles + 4
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											const Value = buffer.readu8(InternalRam, Address)
+											const New = bit32.bor(bit32.rshift(Value, 1), if bit32.btest(ps, FlagCarry) then 0x80 else 0)
+											ps = bit32.bor(bit32.band(ps, 0x7C), Value % 0x2, ZeroNegative[New])
+											buffer.writeu8(InternalRam, Address, New)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
+											end
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = New
+											busI = New
+											op = -1
+											break
+										elseif op == 104 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow and PrgDirect[pc // 0x100] >= 0) then break end
+											const Stack = (sp + 1) % 0x100
+											const Value = buffer.readu8(InternalRam, 0x100 + Stack)
+											sp = Stack
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 105 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											const Result = a + Value + bit32.band(ps, FlagCarry)
+											const Result8 = Result % 0x100
+											local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
+											if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Value)), bit32.bxor(a, Result)), 0x80) then
+												Flags = bit32.bor(Flags, FlagOverflow)
+											end
+											if Result > 0xFF then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											ps = Flags
+											a = Result8
+											op = -1
+											break
+										end
+									else
+										if op == 106 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											const Result = bit32.bor(bit32.rshift(a, 1), if bit32.btest(ps, FlagCarry) then 0x80 else 0)
+											ps = bit32.bor(bit32.band(ps, 0x7C), a % 0x2, ZeroNegative[Result])
+											a = Result
+											op = -1
+											break
+										elseif op == 109 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											local Value = -1
+											if Address < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Address // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											const Result = a + Value + bit32.band(ps, FlagCarry)
+											const Result8 = Result % 0x100
+											local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
+											if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Value)), bit32.bxor(a, Result)), 0x80) then
+												Flags = bit32.bor(Flags, FlagOverflow)
+											end
+											if Result > 0xFF then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											ps = Flags
+											a = Result8
+											op = -1
+											break
+										elseif op == 116 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										elseif op == 120 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											ps = bit32.bor(ps, FlagInterrupt)
+											if IrqFlag ~= 0 then
+												WakeInterrupts()
+												slow = 0
+											end
+											op = -1
+											break
+										end
+									end
+								end
+							else
+								if op <= 133 then
+									if op <= 129 then
+										if op == 122 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											op = -1
+											break
+										elseif op == 125 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const Indexed = Address + x
+											if not (bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00)) then break end
+											local Value = -1
+											if Indexed < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Indexed // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											const Result = a + Value + bit32.band(ps, FlagCarry)
+											const Result8 = Result % 0x100
+											local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
+											if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Value)), bit32.bxor(a, Result)), 0x80) then
+												Flags = bit32.bor(Flags, FlagOverflow)
+											end
+											if Result > 0xFF then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											ps = Flags
+											a = Result8
+											op = -1
+											break
+										elseif op == 128 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										elseif op == 129 then
+											const Cycle = cycles + 5
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stored = a
+											const ZeroPage = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
+											if not (ZeroPage < 0xFF) then break end
+											const Address = buffer.readu16(InternalRam, ZeroPage)
+											if not (Address < 0x2000) then break end
+											buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										end
+									else
+										if op == 130 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										elseif op == 131 then
+											const Cycle = cycles + 5
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stored = bit32.band(a, x)
+											const ZeroPage = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
+											if not (ZeroPage < 0xFF) then break end
+											const Address = buffer.readu16(InternalRam, ZeroPage)
+											if not (Address < 0x2000) then break end
+											buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 132 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stored = y
+											const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											buffer.writeu8(InternalRam, Address, Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 133 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stored = a
+											const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											buffer.writeu8(InternalRam, Address, Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										end
+									end
+								else
+									if op <= 137 then
+										if op == 134 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stored = x
+											const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											buffer.writeu8(InternalRam, Address, Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 135 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stored = bit32.band(a, x)
+											const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											buffer.writeu8(InternalRam, Address, Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 136 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											y = (y - 1) % 0x100
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[y])
+											op = -1
+											break
+										elseif op == 137 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										end
+									else
+										if op == 138 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											a = x
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										elseif op == 140 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Stored = y
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											if not (Address < 0x2000) then break end
+											buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 141 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Stored = a
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											if not (Address < 0x2000) then break end
+											buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 142 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Stored = x
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											if not (Address < 0x2000) then break end
+											buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										end
+									end
+								end
+							end
+						end
+					else
+						if op <= 185 then
+							if op <= 166 then
+								if op <= 152 then
+									if op <= 148 then
+										if op == 143 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Stored = bit32.band(a, x)
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											if not (Address < 0x2000) then break end
+											buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 144 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											if not bit32.btest(ps, FlagCarry) then
+												const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
+												const Next = Pc + 1
+												const Target = Next + Offset
+												if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
+													const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
+													pc = Target
+													cycles = Cycle
+													busE = Dummy
+													busI = Dummy
+													if Offset < 0 then
+														CycleCount = cycles
+														TrySkipLoop(Next - 2, Target, false)
+														cycles = CycleCount
+														pend = PrevRunIrq or PrevNeedNmi
+													end
+													op = -1
+													break
+												end
+											else
+												pc = Pc + 1
+												cycles = Cycle - 1
+												busE = Operand
+												busI = Operand
+												op = -1
+												break
+											end
+										elseif op == 145 then
+											const Cycle = cycles + 5
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stored = a
+											const ZeroPage = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											if not (ZeroPage < 0xFF) then break end
+											const Address = buffer.readu16(InternalRam, ZeroPage)
+											const Indexed = Address + y
+											const Dummy = bit32.bor(bit32.band(Address, 0xFF00), Indexed % 0x100)
+											const Target = Indexed % 0x10000
+											if not (Target < 0x2000 and (Dummy < 0x2000 or PrgDirect[Dummy // 0x100] >= 0)) then break end
+											buffer.writeu8(InternalRam, bit32.band(Target, InternalRamMask), Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 148 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stored = y
+											const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
+											buffer.writeu8(InternalRam, Address, Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										end
+									else
+										if op == 149 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stored = a
+											const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
+											buffer.writeu8(InternalRam, Address, Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 150 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stored = x
+											const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + y) % 0x100
+											buffer.writeu8(InternalRam, Address, Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 151 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Stored = bit32.band(a, x)
+											const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + y) % 0x100
+											buffer.writeu8(InternalRam, Address, Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 152 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											a = y
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
+											op = -1
+											break
+										end
+									end
+								else
+									if op <= 160 then
+										if op == 153 then
+											const Cycle = cycles + 4
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Stored = a
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const Indexed = Address + y
+											const Dummy = bit32.bor(bit32.band(Address, 0xFF00), Indexed % 0x100)
+											const Target = Indexed % 0x10000
+											if not (Target < 0x2000 and (Dummy < 0x2000 or PrgDirect[Dummy // 0x100] >= 0)) then break end
+											buffer.writeu8(InternalRam, bit32.band(Target, InternalRamMask), Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 154 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											sp = x
+											op = -1
+											break
+										elseif op == 157 then
+											const Cycle = cycles + 4
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Stored = a
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const Indexed = Address + x
+											const Dummy = bit32.bor(bit32.band(Address, 0xFF00), Indexed % 0x100)
+											const Target = Indexed % 0x10000
+											if not (Target < 0x2000 and (Dummy < 0x2000 or PrgDirect[Dummy // 0x100] >= 0)) then break end
+											buffer.writeu8(InternalRam, bit32.band(Target, InternalRamMask), Stored)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Stored
+											busI = Stored
+											op = -1
+											break
+										elseif op == 160 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											y = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										end
+									else
+										if op == 162 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											x = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 164 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											y = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 165 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 166 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											x = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										end
+									end
+								end
+							else
+								if op <= 175 then
+									if op <= 170 then
+										if op == 167 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											x = Value
+											a = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 168 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											y = a
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[y])
+											op = -1
+											break
+										elseif op == 169 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 170 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											x = a
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[x])
+											op = -1
+											break
+										end
+									else
+										if op == 172 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											local Value = -1
+											if Address < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Address // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											y = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 173 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											local Value = -1
+											if Address < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Address // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 174 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											local Value = -1
+											if Address < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Address // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											x = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 175 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											local Value = -1
+											if Address < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Address // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											x = Value
+											a = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										end
+									end
+								else
+									if op <= 181 then
+										if op == 176 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											if bit32.btest(ps, FlagCarry) then
+												const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
+												const Next = Pc + 1
+												const Target = Next + Offset
+												if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
+													const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
+													pc = Target
+													cycles = Cycle
+													busE = Dummy
+													busI = Dummy
+													if Offset < 0 then
+														CycleCount = cycles
+														TrySkipLoop(Next - 2, Target, false)
+														cycles = CycleCount
+														pend = PrevRunIrq or PrevNeedNmi
+													end
+													op = -1
+													break
+												end
+											else
+												pc = Pc + 1
+												cycles = Cycle - 1
+												busE = Operand
+												busI = Operand
+												op = -1
+												break
+											end
+										elseif op == 177 then
+											const Cycle = cycles + 4
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const ZeroPage = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											if not (ZeroPage < 0xFF) then break end
+											const Address = buffer.readu16(InternalRam, ZeroPage)
+											const Indexed = Address + y
+											if not (bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00)) then break end
+											local Value = -1
+											if Indexed < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Indexed // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 180 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											y = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 181 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										end
+									else
+										if op == 182 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + y) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											x = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 183 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + y) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											x = Value
+											a = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 184 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											ps = bit32.band(ps, 0xBF)
+											op = -1
+											break
+										elseif op == 185 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const Indexed = Address + y
+											if not (bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00)) then break end
+											local Value = -1
+											if Indexed < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Indexed // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										end
+									end
+								end
+							end
+						else
+							if op <= 216 then
+								if op <= 198 then
+									if op <= 192 then
+										if op == 186 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											x = sp
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[x])
+											op = -1
+											break
+										elseif op == 188 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const Indexed = Address + x
+											if not (bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00)) then break end
+											local Value = -1
+											if Indexed < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Indexed // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											y = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 189 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const Indexed = Address + x
+											if not (bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00)) then break end
+											local Value = -1
+											if Indexed < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Indexed // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											a = Value
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
+											op = -1
+											break
+										elseif op == 192 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											local Flags = bit32.band(ps, 0x7C)
+											if y >= Value then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											if y == Value then
+												Flags = bit32.bor(Flags, FlagZero)
+											end
+											if bit32.btest(y - Value, 0x80) then
+												Flags = bit32.bor(Flags, FlagNegative)
+											end
+											ps = Flags
+											op = -1
+											break
+										end
+									else
+										if op == 194 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										elseif op == 196 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											local Flags = bit32.band(ps, 0x7C)
+											if y >= Value then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											if y == Value then
+												Flags = bit32.bor(Flags, FlagZero)
+											end
+											if bit32.btest(y - Value, 0x80) then
+												Flags = bit32.bor(Flags, FlagNegative)
+											end
+											ps = Flags
+											op = -1
+											break
+										elseif op == 197 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											local Flags = bit32.band(ps, 0x7C)
+											if a >= Value then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											if a == Value then
+												Flags = bit32.bor(Flags, FlagZero)
+											end
+											if bit32.btest(a - Value, 0x80) then
+												Flags = bit32.bor(Flags, FlagNegative)
+											end
+											ps = Flags
+											op = -1
+											break
+										elseif op == 198 then
+											const Cycle = cycles + 4
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											const Value = buffer.readu8(InternalRam, Address)
+											const New = (Value - 1) % 0x100
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
+											buffer.writeu8(InternalRam, Address, New)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
+											end
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = New
+											busI = New
+											op = -1
+											break
+										end
+									end
+								else
+									if op <= 208 then
+										if op == 200 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											y = (y + 1) % 0x100
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[y])
+											op = -1
+											break
+										elseif op == 201 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											local Flags = bit32.band(ps, 0x7C)
+											if a >= Value then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											if a == Value then
+												Flags = bit32.bor(Flags, FlagZero)
+											end
+											if bit32.btest(a - Value, 0x80) then
+												Flags = bit32.bor(Flags, FlagNegative)
+											end
+											ps = Flags
+											op = -1
+											break
+										elseif op == 202 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											x = (x - 1) % 0x100
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[x])
+											op = -1
+											break
+										elseif op == 208 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											if not bit32.btest(ps, FlagZero) then
+												const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
+												const Next = Pc + 1
+												const Target = Next + Offset
+												if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
+													const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
+													pc = Target
+													cycles = Cycle
+													busE = Dummy
+													busI = Dummy
+													if Offset < 0 then
+														CycleCount = cycles
+														TrySkipLoop(Next - 2, Target, false)
+														cycles = CycleCount
+														pend = PrevRunIrq or PrevNeedNmi
+													end
+													op = -1
+													break
+												end
+											else
+												pc = Pc + 1
+												cycles = Cycle - 1
+												busE = Operand
+												busI = Operand
+												op = -1
+												break
+											end
+										end
+									else
+										if op == 212 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										elseif op == 213 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											local Flags = bit32.band(ps, 0x7C)
+											if a >= Value then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											if a == Value then
+												Flags = bit32.bor(Flags, FlagZero)
+											end
+											if bit32.btest(a - Value, 0x80) then
+												Flags = bit32.bor(Flags, FlagNegative)
+											end
+											ps = Flags
+											op = -1
+											break
+										elseif op == 214 then
+											const Cycle = cycles + 5
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
+											const Value = buffer.readu8(InternalRam, Address)
+											const New = (Value - 1) % 0x100
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
+											buffer.writeu8(InternalRam, Address, New)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
+											end
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = New
+											busI = New
+											op = -1
+											break
+										elseif op == 216 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											ps = bit32.band(ps, 0xF7)
+											op = -1
+											break
+										end
+									end
+								end
+							else
+								if op <= 232 then
+									if op <= 224 then
+										if op == 218 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											op = -1
+											break
+										elseif op == 221 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const Indexed = Address + x
+											if not (bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00)) then break end
+											local Value = -1
+											if Indexed < 0x2000 then
+												Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
+											else
+												const DataBase = PrgDirect[Indexed // 0x100]
+												if DataBase ~= -1 then
+													Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
+												end
+											end
+											if not (Value ~= -1) then break end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											local Flags = bit32.band(ps, 0x7C)
+											if a >= Value then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											if a == Value then
+												Flags = bit32.bor(Flags, FlagZero)
+											end
+											if bit32.btest(a - Value, 0x80) then
+												Flags = bit32.bor(Flags, FlagNegative)
+											end
+											ps = Flags
+											op = -1
+											break
+										elseif op == 222 then
+											const Cycle = cycles + 6
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const Indexed = Address + x
+											const Dummy = bit32.bor(bit32.band(Address, 0xFF00), Indexed % 0x100)
+											const Target = Indexed % 0x10000
+											if not (Target < 0x2000 and (Dummy < 0x2000 or PrgDirect[Dummy // 0x100] >= 0)) then break end
+											const Value = buffer.readu8(InternalRam, bit32.band(Target, InternalRamMask))
+											const New = (Value - 1) % 0x100
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
+											buffer.writeu8(InternalRam, bit32.band(Target, InternalRamMask), New)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
+											end
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = New
+											busI = New
+											op = -1
+											break
+										elseif op == 224 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											local Flags = bit32.band(ps, 0x7C)
+											if x >= Value then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											if x == Value then
+												Flags = bit32.bor(Flags, FlagZero)
+											end
+											if bit32.btest(x - Value, 0x80) then
+												Flags = bit32.bor(Flags, FlagNegative)
+											end
+											ps = Flags
+											op = -1
+											break
+										end
+									else
+										if op == 226 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										elseif op == 228 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											local Flags = bit32.band(ps, 0x7C)
+											if x >= Value then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											if x == Value then
+												Flags = bit32.bor(Flags, FlagZero)
+											end
+											if bit32.btest(x - Value, 0x80) then
+												Flags = bit32.bor(Flags, FlagNegative)
+											end
+											ps = Flags
+											op = -1
+											break
+										elseif op == 230 then
+											const Cycle = cycles + 4
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											const Value = buffer.readu8(InternalRam, Address)
+											const New = (Value + 1) % 0x100
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
+											buffer.writeu8(InternalRam, Address, New)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
+											end
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = New
+											busI = New
+											op = -1
+											break
+										elseif op == 232 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											x = (x + 1) % 0x100
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[x])
+											op = -1
+											break
+										end
+									end
+								else
+									if op <= 244 then
+										if op == 233 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											const Inverted = bit32.bxor(Value, 0xFF)
+											const Result = a + Inverted + bit32.band(ps, FlagCarry)
+											const Result8 = Result % 0x100
+											local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
+											if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Inverted)), bit32.bxor(a, Result)), 0x80) then
+												Flags = bit32.bor(Flags, FlagOverflow)
+											end
+											if Result > 0xFF then
+												Flags = bit32.bor(Flags, FlagCarry)
+											end
+											ps = Flags
+											a = Result8
+											op = -1
+											break
+										elseif op == 234 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											op = -1
+											break
+										elseif op == 240 then
+											const Cycle = cycles + 2
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											if bit32.btest(ps, FlagZero) then
+												const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
+												const Next = Pc + 1
+												const Target = Next + Offset
+												if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
+													const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
+													pc = Target
+													cycles = Cycle
+													busE = Dummy
+													busI = Dummy
+													if Offset < 0 then
+														CycleCount = cycles
+														TrySkipLoop(Next - 2, Target, false)
+														cycles = CycleCount
+														pend = PrevRunIrq or PrevNeedNmi
+													end
+													op = -1
+													break
+												end
+											else
+												pc = Pc + 1
+												cycles = Cycle - 1
+												busE = Operand
+												busI = Operand
+												op = -1
+												break
+											end
+										elseif op == 244 then
+											const Cycle = cycles + 3
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = Value
+											busI = Value
+											op = -1
+											break
+										end
+									else
+										if op == 246 then
+											const Cycle = cycles + 5
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
+											const Value = buffer.readu8(InternalRam, Address)
+											const New = (Value + 1) % 0x100
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
+											buffer.writeu8(InternalRam, Address, New)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
+											end
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 1) % 0x10000
+											cycles = Cycle
+											busE = New
+											busI = New
+											op = -1
+											break
+										elseif op == 248 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											ps = bit32.bor(ps, 0x08)
+											op = -1
+											break
+										elseif op == 250 then
+											const Cycle = cycles + 1
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0) then break end
+											const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
+											cycles = Cycle
+											busE = Dummy
+											busI = Dummy
+											op = -1
+											break
+										elseif op == 254 then
+											const Cycle = cycles + 6
+											if not (Cycle < slow) then break end
+											const Pc = pc
+											const Base = Page
+											if not (Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF) then break end
+											const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
+											const Indexed = Address + x
+											const Dummy = bit32.bor(bit32.band(Address, 0xFF00), Indexed % 0x100)
+											const Target = Indexed % 0x10000
+											if not (Target < 0x2000 and (Dummy < 0x2000 or PrgDirect[Dummy // 0x100] >= 0)) then break end
+											const Value = buffer.readu8(InternalRam, bit32.band(Target, InternalRamMask))
+											const New = (Value + 1) % 0x100
+											ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
+											buffer.writeu8(InternalRam, bit32.band(Target, InternalRamMask), New)
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
+											end
+											if LogWriteCycles then
+												WriteLogCount += 1
+												WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
+											end
+											pc = (Pc + 2) % 0x10000
+											cycles = Cycle
+											busE = New
+											busI = New
+											op = -1
+											break
+										end
+									end
+								end
+							end
+						end
+					end
+				until true
 
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 5 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 8 then
-if op <= 6 then
-if op == 6 then
-const Cycle = cycles + 4
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
-const Value = buffer.readu8(InternalRam, Address)
-const New = bit32.lshift(Value, 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7C), bit32.rshift(Value, 7), ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-else
-if op == 8 then
-const Cycle = cycles + 2
-if Cycle < slow and PrgDirect[pc // 0x100] >= 0 then
-const Pushed = bit32.bor(ps, FlagBreak, FlagReserved)
-const Stack = sp
-buffer.writeu8(InternalRam, 0x100 + Stack, Pushed)
-sp = (Stack - 1) % 0x100
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-cycles = Cycle
-busE = Pushed
-busI = Pushed
-op = -1
-break
-end
-end
-end
-else
-if op == 9 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 13 then
-if op <= 12 then
-if op <= 10 then
-if op == 10 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-const Result = bit32.lshift(a, 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7C), bit32.rshift(a, 7), ZeroNegative[Result])
-a = Result
-op = -1
-break
-end
-end
-end
-else
-if op == 12 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
+				if op < 0 then
+					-- A plain instruction ran: the interrupt poll the regular path makes after every instruction
+					if pend then
+						A = a
+						X = x
+						Y = y
+						PS = ps
+						SP = sp
+						PC = pc
+						CycleCount = cycles
+						ExternalOpenBus = busE
+						InternalOpenBus = busI
+						Interrupt()
+						if FrameStopped then
+							break
+						end
+						a, x, y, ps, sp, pc = A, X, Y, PS, SP, PC
+						cycles, slow = CycleCount, SlowCycle
+						busE, busI = ExternalOpenBus, InternalOpenBus
+						pend = PrevRunIrq or PrevNeedNmi
+					end
+					continue
+				end
 
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 13 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 14 then
-if op == 14 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-if Address < 0x2000 then
-const Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-const New = bit32.lshift(Value, 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7C), bit32.rshift(Value, 7), ZeroNegative[New])
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 16 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
-if not bit32.btest(ps, FlagNegative) then
-const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
-const Next = Pc + 1
-const Target = Next + Offset
-if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
-pc = Target
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-if Offset < 0 then
-CycleCount = cycles
-TrySkipLoop(Next - 2, Target, false)
-cycles = CycleCount
-pend = PrevRunIrq or PrevNeedNmi
-end
-op = -1
-break
-end
-else
-pc = Pc + 1
-cycles = Cycle - 1
-busE = Operand
-busI = Operand
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 24 then
-if op <= 21 then
-if op <= 20 then
-if op <= 17 then
-if op == 17 then
-const Cycle = cycles + 4
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const ZeroPage = buffer.readu8(CartMemory, Base + Pc % 0x100)
-if ZeroPage < 0xFF then
-const Address = buffer.readu16(InternalRam, ZeroPage)
-const Indexed = Address + y
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
+				-- Not a plain instruction: the regular handler runs it
+				A = a
+				X = x
+				Y = y
+				PS = ps
+				SP = sp
+				PC = pc
+				CycleCount = cycles
+				ExternalOpenBus = busE
+				InternalOpenBus = busI
+			else
+				A = a
+				X = x
+				Y = y
+				PS = ps
+				SP = sp
+				PC = pc
+				CycleCount = cycles
+				ExternalOpenBus = busE
+				InternalOpenBus = busI
+				op = SlowRead(pc, true)
+				PC = (pc + 1) % 0x10000
+			end
 
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op == 20 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
+			Dispatch[op]()
 
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 21 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 22 then
-if op == 22 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-const Value = buffer.readu8(InternalRam, Address)
-const New = bit32.lshift(Value, 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7C), bit32.rshift(Value, 7), ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-else
-if op == 24 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-ps = bit32.band(ps, 0xFE)
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 28 then
-if op <= 26 then
-if op <= 25 then
-if op == 25 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + y
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
+			if PrevRunIrq or PrevNeedNmi then
+				Interrupt()
+			end
 
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 26 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
+			if FrameStopped then
+				break
+			end
 
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 28 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 29 then
-if op == 29 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 32 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Target = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Return = (Pc + 1) % 0x10000
-const Stack = sp
-buffer.writeu8(InternalRam, 0x100 + Stack, bit32.rshift(Return, 8))
-buffer.writeu8(InternalRam, 0x100 + (Stack - 1) % 0x100, Return % 0x100)
-sp = (Stack - 2) % 0x100
-if LogWriteCycles then
-WriteLogCount += 2
-WriteLog[(WriteLogCount - 1) % WriteLogSize + 1] = Cycle - 2
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-pc = Target
-cycles = Cycle
-busE = Target // 0x100
-busI = Target // 0x100
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 48 then
-if op <= 41 then
-if op <= 37 then
-if op <= 36 then
-if op <= 33 then
-if op == 33 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const ZeroPage = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-if ZeroPage < 0xFF then
-const Address = buffer.readu16(InternalRam, ZeroPage)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.band(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 36 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.bor(bit32.band(ps, 0x3D), bit32.band(Value, 0xC0))
-if bit32.band(a, Value) == 0 then
-Flags = bit32.bor(Flags, FlagZero)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 37 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.band(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 40 then
-if op <= 38 then
-if op == 38 then
-const Cycle = cycles + 4
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
-const Value = buffer.readu8(InternalRam, Address)
-const New = bit32.bor(bit32.lshift(Value, 1) % 0x100, bit32.band(ps, FlagCarry))
-ps = bit32.bor(bit32.band(ps, 0x7C), bit32.rshift(Value, 7), ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-else
-if op == 40 then
-const Cycle = cycles + 3
-if Cycle < slow and PrgDirect[pc // 0x100] >= 0 then
-const Stack = (sp + 1) % 0x100
-const Value = buffer.readu8(InternalRam, 0x100 + Stack)
-sp = Stack
-cycles = Cycle
-busE = Value
-busI = Value
-ps = bit32.band(Value, 0xCF)
-if IrqFlag ~= 0 then
-WakeInterrupts()
-slow = 0
-end
-op = -1
-break
-end
-end
-end
-else
-if op == 41 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.band(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 45 then
-if op <= 44 then
-if op <= 42 then
-if op == 42 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-const Result = bit32.bor(bit32.lshift(a, 1) % 0x100, bit32.band(ps, FlagCarry))
-ps = bit32.bor(bit32.band(ps, 0x7C), bit32.rshift(a, 7), ZeroNegative[Result])
-a = Result
-op = -1
-break
-end
-end
-end
-else
-if op == 44 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.bor(bit32.band(ps, 0x3D), bit32.band(Value, 0xC0))
-if bit32.band(a, Value) == 0 then
-Flags = bit32.bor(Flags, FlagZero)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 45 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.band(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 46 then
-if op == 46 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-if Address < 0x2000 then
-const Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-const New = bit32.bor(bit32.lshift(Value, 1) % 0x100, bit32.band(ps, FlagCarry))
-ps = bit32.bor(bit32.band(ps, 0x7C), bit32.rshift(Value, 7), ZeroNegative[New])
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 48 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
-if bit32.btest(ps, FlagNegative) then
-const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
-const Next = Pc + 1
-const Target = Next + Offset
-if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
-pc = Target
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-if Offset < 0 then
-CycleCount = cycles
-TrySkipLoop(Next - 2, Target, false)
-cycles = CycleCount
-pend = PrevRunIrq or PrevNeedNmi
-end
-op = -1
-break
-end
-else
-pc = Pc + 1
-cycles = Cycle - 1
-busE = Operand
-busI = Operand
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 57 then
-if op <= 54 then
-if op <= 53 then
-if op <= 52 then
-if op == 52 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-else
-if op == 53 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.band(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 54 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-const Value = buffer.readu8(InternalRam, Address)
-const New = bit32.bor(bit32.lshift(Value, 1) % 0x100, bit32.band(ps, FlagCarry))
-ps = bit32.bor(bit32.band(ps, 0x7C), bit32.rshift(Value, 7), ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 56 then
-if op == 56 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-ps = bit32.bor(ps, FlagCarry)
-op = -1
-break
-end
-end
-end
-else
-if op == 57 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + y
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.band(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 61 then
-if op <= 60 then
-if op <= 58 then
-if op == 58 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-
-op = -1
-break
-end
-end
-end
-else
-if op == 60 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op == 61 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.band(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 65 then
-if op == 65 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const ZeroPage = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-if ZeroPage < 0xFF then
-const Address = buffer.readu16(InternalRam, ZeroPage)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bxor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 68 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 102 then
-if op <= 85 then
-if op <= 76 then
-if op <= 72 then
-if op <= 70 then
-if op <= 69 then
-if op == 69 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bxor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-else
-if op == 70 then
-const Cycle = cycles + 4
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
-const Value = buffer.readu8(InternalRam, Address)
-const New = bit32.rshift(Value, 1)
-ps = bit32.bor(bit32.band(ps, 0x7C), Value % 0x2, ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 72 then
-const Cycle = cycles + 2
-if Cycle < slow and PrgDirect[pc // 0x100] >= 0 then
-const Pushed = a
-const Stack = sp
-buffer.writeu8(InternalRam, 0x100 + Stack, Pushed)
-sp = (Stack - 1) % 0x100
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-cycles = Cycle
-busE = Pushed
-busI = Pushed
-op = -1
-break
-end
-end
-end
-else
-if op <= 74 then
-if op <= 73 then
-if op == 73 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bxor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-else
-if op == 74 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-const Result = bit32.rshift(a, 1)
-ps = bit32.bor(bit32.band(ps, 0x7C), a % 0x2, ZeroNegative[Result])
-a = Result
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 76 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Operand = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const High = Operand // 0x100
-cycles = Cycle
-busE = High
-busI = High
-pc = Operand
-if Operand == Pc - 1 then
-CycleCount = cycles
-TrySkipJumpLoop(Operand)
-cycles = CycleCount
-pend = PrevRunIrq or PrevNeedNmi
-end
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 80 then
-if op <= 78 then
-if op <= 77 then
-if op == 77 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bxor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 78 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-if Address < 0x2000 then
-const Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-const New = bit32.rshift(Value, 1)
-ps = bit32.bor(bit32.band(ps, 0x7C), Value % 0x2, ZeroNegative[New])
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 80 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
-if not bit32.btest(ps, FlagOverflow) then
-const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
-const Next = Pc + 1
-const Target = Next + Offset
-if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
-pc = Target
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-if Offset < 0 then
-CycleCount = cycles
-TrySkipLoop(Next - 2, Target, false)
-cycles = CycleCount
-pend = PrevRunIrq or PrevNeedNmi
-end
-op = -1
-break
-end
-else
-pc = Pc + 1
-cycles = Cycle - 1
-busE = Operand
-busI = Operand
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 84 then
-if op == 84 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-else
-if op == 85 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bxor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 92 then
-if op <= 89 then
-if op <= 88 then
-if op <= 86 then
-if op == 86 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-const Value = buffer.readu8(InternalRam, Address)
-const New = bit32.rshift(Value, 1)
-ps = bit32.bor(bit32.band(ps, 0x7C), Value % 0x2, ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-else
-if op == 88 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-ps = bit32.band(ps, 0xFB)
-if IrqFlag ~= 0 then
-WakeInterrupts()
-slow = 0
-end
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 89 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + y
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bxor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 90 then
-if op == 90 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-
-op = -1
-break
-end
-end
-end
-else
-if op == 92 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 100 then
-if op <= 96 then
-if op <= 93 then
-if op == 93 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = bit32.bxor(a, Value)
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 96 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-if Pc % 0x100 ~= 0 then
-const Stack = sp
-const Address = buffer.readu8(InternalRam, 0x100 + (Stack + 1) % 0x100) + buffer.readu8(InternalRam, 0x100 + (Stack + 2) % 0x100) * 0x100
-const TargetBase = PrgDirect[Address // 0x100]
-if TargetBase ~= -1 then
-const Value = buffer.readu8(CartMemory, TargetBase + Address % 0x100)
-sp = (Stack + 2) % 0x100
-pc = (Address + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 100 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 101 then
-if op == 101 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-const Result = a + Value + bit32.band(ps, FlagCarry)
-const Result8 = Result % 0x100
-local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
-if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Value)), bit32.bxor(a, Result)), 0x80) then
-Flags = bit32.bor(Flags, FlagOverflow)
-end
-if Result > 0xFF then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-ps = Flags
-a = Result8
-op = -1
-break
-end
-end
-end
-else
-if op == 102 then
-const Cycle = cycles + 4
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
-const Value = buffer.readu8(InternalRam, Address)
-const New = bit32.bor(bit32.rshift(Value, 1), if bit32.btest(ps, FlagCarry) then 0x80 else 0)
-ps = bit32.bor(bit32.band(ps, 0x7C), Value % 0x2, ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 122 then
-if op <= 112 then
-if op <= 106 then
-if op <= 105 then
-if op <= 104 then
-if op == 104 then
-const Cycle = cycles + 3
-if Cycle < slow and PrgDirect[pc // 0x100] >= 0 then
-const Stack = (sp + 1) % 0x100
-const Value = buffer.readu8(InternalRam, 0x100 + Stack)
-sp = Stack
-cycles = Cycle
-busE = Value
-busI = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-else
-if op == 105 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-const Result = a + Value + bit32.band(ps, FlagCarry)
-const Result8 = Result % 0x100
-local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
-if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Value)), bit32.bxor(a, Result)), 0x80) then
-Flags = bit32.bor(Flags, FlagOverflow)
-end
-if Result > 0xFF then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-ps = Flags
-a = Result8
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 106 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-const Result = bit32.bor(bit32.rshift(a, 1), if bit32.btest(ps, FlagCarry) then 0x80 else 0)
-ps = bit32.bor(bit32.band(ps, 0x7C), a % 0x2, ZeroNegative[Result])
-a = Result
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 110 then
-if op <= 109 then
-if op == 109 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-const Result = a + Value + bit32.band(ps, FlagCarry)
-const Result8 = Result % 0x100
-local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
-if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Value)), bit32.bxor(a, Result)), 0x80) then
-Flags = bit32.bor(Flags, FlagOverflow)
-end
-if Result > 0xFF then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-ps = Flags
-a = Result8
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 110 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-if Address < 0x2000 then
-const Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-const New = bit32.bor(bit32.rshift(Value, 1), if bit32.btest(ps, FlagCarry) then 0x80 else 0)
-ps = bit32.bor(bit32.band(ps, 0x7C), Value % 0x2, ZeroNegative[New])
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 112 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
-if bit32.btest(ps, FlagOverflow) then
-const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
-const Next = Pc + 1
-const Target = Next + Offset
-if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
-pc = Target
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-if Offset < 0 then
-CycleCount = cycles
-TrySkipLoop(Next - 2, Target, false)
-cycles = CycleCount
-pend = PrevRunIrq or PrevNeedNmi
-end
-op = -1
-break
-end
-else
-pc = Pc + 1
-cycles = Cycle - 1
-busE = Operand
-busI = Operand
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 118 then
-if op <= 117 then
-if op <= 116 then
-if op == 116 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-else
-if op == 117 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-const Result = a + Value + bit32.band(ps, FlagCarry)
-const Result8 = Result % 0x100
-local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
-if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Value)), bit32.bxor(a, Result)), 0x80) then
-Flags = bit32.bor(Flags, FlagOverflow)
-end
-if Result > 0xFF then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-ps = Flags
-a = Result8
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 118 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-const Value = buffer.readu8(InternalRam, Address)
-const New = bit32.bor(bit32.rshift(Value, 1), if bit32.btest(ps, FlagCarry) then 0x80 else 0)
-ps = bit32.bor(bit32.band(ps, 0x7C), Value % 0x2, ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 120 then
-if op == 120 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-ps = bit32.bor(ps, FlagInterrupt)
-if IrqFlag ~= 0 then
-WakeInterrupts()
-slow = 0
-end
-op = -1
-break
-end
-end
-end
-else
-if op == 122 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 130 then
-if op <= 128 then
-if op <= 125 then
-if op <= 124 then
-if op == 124 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 125 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-const Result = a + Value + bit32.band(ps, FlagCarry)
-const Result8 = Result % 0x100
-local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
-if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Value)), bit32.bxor(a, Result)), 0x80) then
-Flags = bit32.bor(Flags, FlagOverflow)
-end
-if Result > 0xFF then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-ps = Flags
-a = Result8
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op == 128 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 129 then
-if op == 129 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Stored = a
-const ZeroPage = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-if ZeroPage < 0xFF then
-const Address = buffer.readu16(InternalRam, ZeroPage)
-if Address < 0x2000 then
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 130 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 133 then
-if op <= 132 then
-if op <= 131 then
-if op == 131 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Stored = bit32.band(a, x)
-const ZeroPage = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-if ZeroPage < 0xFF then
-const Address = buffer.readu16(InternalRam, ZeroPage)
-if Address < 0x2000 then
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 132 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Stored = y
-const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
-buffer.writeu8(InternalRam, Address, Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 133 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Stored = a
-const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
-buffer.writeu8(InternalRam, Address, Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 134 then
-if op == 134 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Stored = x
-const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
-buffer.writeu8(InternalRam, Address, Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-else
-if op == 135 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Stored = bit32.band(a, x)
-const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
-buffer.writeu8(InternalRam, Address, Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 188 then
-if op <= 163 then
-if op <= 149 then
-if op <= 142 then
-if op <= 138 then
-if op <= 137 then
-if op <= 136 then
-if op == 136 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-y = (y - 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[y])
-op = -1
-break
-end
-end
-end
-else
-if op == 137 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 138 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-a = x
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 141 then
-if op <= 140 then
-if op == 140 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Stored = y
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-if Address < 0x2000 then
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 141 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Stored = a
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-if Address < 0x2000 then
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 142 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Stored = x
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-if Address < 0x2000 then
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 145 then
-if op <= 144 then
-if op <= 143 then
-if op == 143 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Stored = bit32.band(a, x)
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-if Address < 0x2000 then
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 144 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
-if not bit32.btest(ps, FlagCarry) then
-const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
-const Next = Pc + 1
-const Target = Next + Offset
-if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
-pc = Target
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-if Offset < 0 then
-CycleCount = cycles
-TrySkipLoop(Next - 2, Target, false)
-cycles = CycleCount
-pend = PrevRunIrq or PrevNeedNmi
-end
-op = -1
-break
-end
-else
-pc = Pc + 1
-cycles = Cycle - 1
-busE = Operand
-busI = Operand
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 145 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Stored = a
-const ZeroPage = buffer.readu8(CartMemory, Base + Pc % 0x100)
-if ZeroPage < 0xFF then
-const Address = buffer.readu16(InternalRam, ZeroPage)
-const Indexed = Address + y
-const Dummy = bit32.bor(bit32.band(Address, 0xFF00), Indexed % 0x100)
-const Target = Indexed % 0x10000
-if Target < 0x2000 and (Dummy < 0x2000 or PrgDirect[Dummy // 0x100] >= 0) then
-buffer.writeu8(InternalRam, bit32.band(Target, InternalRamMask), Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 148 then
-if op == 148 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Stored = y
-const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-buffer.writeu8(InternalRam, Address, Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-else
-if op == 149 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Stored = a
-const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-buffer.writeu8(InternalRam, Address, Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 154 then
-if op <= 152 then
-if op <= 151 then
-if op <= 150 then
-if op == 150 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Stored = x
-const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + y) % 0x100
-buffer.writeu8(InternalRam, Address, Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-else
-if op == 151 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Stored = bit32.band(a, x)
-const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + y) % 0x100
-buffer.writeu8(InternalRam, Address, Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 152 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-a = y
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[a])
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 153 then
-if op == 153 then
-const Cycle = cycles + 4
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Stored = a
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + y
-const Dummy = bit32.bor(bit32.band(Address, 0xFF00), Indexed % 0x100)
-const Target = Indexed % 0x10000
-if Target < 0x2000 and (Dummy < 0x2000 or PrgDirect[Dummy // 0x100] >= 0) then
-buffer.writeu8(InternalRam, bit32.band(Target, InternalRamMask), Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 154 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-sp = x
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 161 then
-if op <= 160 then
-if op <= 157 then
-if op == 157 then
-const Cycle = cycles + 4
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Stored = a
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-const Dummy = bit32.bor(bit32.band(Address, 0xFF00), Indexed % 0x100)
-const Target = Indexed % 0x10000
-if Target < 0x2000 and (Dummy < 0x2000 or PrgDirect[Dummy // 0x100] >= 0) then
-buffer.writeu8(InternalRam, bit32.band(Target, InternalRamMask), Stored)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Stored
-busI = Stored
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 160 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-y = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 161 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const ZeroPage = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-if ZeroPage < 0xFF then
-const Address = buffer.readu16(InternalRam, ZeroPage)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 162 then
-if op == 162 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-x = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-else
-if op == 163 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const ZeroPage = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-if ZeroPage < 0xFF then
-const Address = buffer.readu16(InternalRam, ZeroPage)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-x = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 175 then
-if op <= 169 then
-if op <= 166 then
-if op <= 165 then
-if op <= 164 then
-if op == 164 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-y = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-else
-if op == 165 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 166 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-x = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 168 then
-if op <= 167 then
-if op == 167 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-x = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-else
-if op == 168 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-y = a
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[y])
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 169 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 173 then
-if op <= 172 then
-if op <= 170 then
-if op == 170 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-x = a
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[x])
-op = -1
-break
-end
-end
-end
-else
-if op == 172 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-y = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 173 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 174 then
-if op == 174 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-x = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 175 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-x = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 182 then
-if op <= 180 then
-if op <= 177 then
-if op <= 176 then
-if op == 176 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
-if bit32.btest(ps, FlagCarry) then
-const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
-const Next = Pc + 1
-const Target = Next + Offset
-if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
-pc = Target
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-if Offset < 0 then
-CycleCount = cycles
-TrySkipLoop(Next - 2, Target, false)
-cycles = CycleCount
-pend = PrevRunIrq or PrevNeedNmi
-end
-op = -1
-break
-end
-else
-pc = Pc + 1
-cycles = Cycle - 1
-busE = Operand
-busI = Operand
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 177 then
-const Cycle = cycles + 4
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const ZeroPage = buffer.readu8(CartMemory, Base + Pc % 0x100)
-if ZeroPage < 0xFF then
-const Address = buffer.readu16(InternalRam, ZeroPage)
-const Indexed = Address + y
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-else
-if op == 180 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-y = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 181 then
-if op == 181 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-else
-if op == 182 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + y) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-x = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 185 then
-if op <= 184 then
-if op <= 183 then
-if op == 183 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + y) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-x = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-else
-if op == 184 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-ps = bit32.band(ps, 0xBF)
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 185 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + y
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 186 then
-if op == 186 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-x = sp
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[x])
-op = -1
-break
-end
-end
-end
-else
-if op == 188 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-y = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 220 then
-if op <= 202 then
-if op <= 196 then
-if op <= 191 then
-if op <= 190 then
-if op <= 189 then
-if op == 189 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 190 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + y
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-x = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op == 191 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + y
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-x = Value
-a = Value
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[Value])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 194 then
-if op <= 192 then
-if op == 192 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.band(ps, 0x7C)
-if y >= Value then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-if y == Value then
-Flags = bit32.bor(Flags, FlagZero)
-end
-if bit32.btest(y - Value, 0x80) then
-Flags = bit32.bor(Flags, FlagNegative)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-else
-if op == 194 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 196 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.band(ps, 0x7C)
-if y >= Value then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-if y == Value then
-Flags = bit32.bor(Flags, FlagZero)
-end
-if bit32.btest(y - Value, 0x80) then
-Flags = bit32.bor(Flags, FlagNegative)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 200 then
-if op <= 198 then
-if op <= 197 then
-if op == 197 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.band(ps, 0x7C)
-if a >= Value then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-if a == Value then
-Flags = bit32.bor(Flags, FlagZero)
-end
-if bit32.btest(a - Value, 0x80) then
-Flags = bit32.bor(Flags, FlagNegative)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-else
-if op == 198 then
-const Cycle = cycles + 4
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
-const Value = buffer.readu8(InternalRam, Address)
-const New = (Value - 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 200 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-y = (y + 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[y])
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 201 then
-if op == 201 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.band(ps, 0x7C)
-if a >= Value then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-if a == Value then
-Flags = bit32.bor(Flags, FlagZero)
-end
-if bit32.btest(a - Value, 0x80) then
-Flags = bit32.bor(Flags, FlagNegative)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-else
-if op == 202 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-x = (x - 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[x])
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 212 then
-if op <= 206 then
-if op <= 205 then
-if op <= 204 then
-if op == 204 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.band(ps, 0x7C)
-if y >= Value then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-if y == Value then
-Flags = bit32.bor(Flags, FlagZero)
-end
-if bit32.btest(y - Value, 0x80) then
-Flags = bit32.bor(Flags, FlagNegative)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 205 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.band(ps, 0x7C)
-if a >= Value then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-if a == Value then
-Flags = bit32.bor(Flags, FlagZero)
-end
-if bit32.btest(a - Value, 0x80) then
-Flags = bit32.bor(Flags, FlagNegative)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 206 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-if Address < 0x2000 then
-const Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-const New = (Value - 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 208 then
-if op == 208 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
-if not bit32.btest(ps, FlagZero) then
-const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
-const Next = Pc + 1
-const Target = Next + Offset
-if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
-pc = Target
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-if Offset < 0 then
-CycleCount = cycles
-TrySkipLoop(Next - 2, Target, false)
-cycles = CycleCount
-pend = PrevRunIrq or PrevNeedNmi
-end
-op = -1
-break
-end
-else
-pc = Pc + 1
-cycles = Cycle - 1
-busE = Operand
-busI = Operand
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 212 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 216 then
-if op <= 214 then
-if op <= 213 then
-if op == 213 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.band(ps, 0x7C)
-if a >= Value then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-if a == Value then
-Flags = bit32.bor(Flags, FlagZero)
-end
-if bit32.btest(a - Value, 0x80) then
-Flags = bit32.bor(Flags, FlagNegative)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-else
-if op == 214 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-const Value = buffer.readu8(InternalRam, Address)
-const New = (Value - 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 216 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-ps = bit32.band(ps, 0xF7)
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 218 then
-if op == 218 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-
-op = -1
-break
-end
-end
-end
-else
-if op == 220 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-end
-end
-else
-if op <= 235 then
-if op <= 229 then
-if op <= 224 then
-if op <= 222 then
-if op <= 221 then
-if op == 221 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.band(ps, 0x7C)
-if a >= Value then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-if a == Value then
-Flags = bit32.bor(Flags, FlagZero)
-end
-if bit32.btest(a - Value, 0x80) then
-Flags = bit32.bor(Flags, FlagNegative)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 222 then
-const Cycle = cycles + 6
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-const Dummy = bit32.bor(bit32.band(Address, 0xFF00), Indexed % 0x100)
-const Target = Indexed % 0x10000
-if Target < 0x2000 and (Dummy < 0x2000 or PrgDirect[Dummy // 0x100] >= 0) then
-const Value = buffer.readu8(InternalRam, bit32.band(Target, InternalRamMask))
-const New = (Value - 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
-buffer.writeu8(InternalRam, bit32.band(Target, InternalRamMask), New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 224 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.band(ps, 0x7C)
-if x >= Value then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-if x == Value then
-Flags = bit32.bor(Flags, FlagZero)
-end
-if bit32.btest(x - Value, 0x80) then
-Flags = bit32.bor(Flags, FlagNegative)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 228 then
-if op <= 226 then
-if op == 226 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-else
-if op == 228 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.band(ps, 0x7C)
-if x >= Value then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-if x == Value then
-Flags = bit32.bor(Flags, FlagZero)
-end
-if bit32.btest(x - Value, 0x80) then
-Flags = bit32.bor(Flags, FlagNegative)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 229 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, buffer.readu8(CartMemory, Base + Pc % 0x100))
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-const Inverted = bit32.bxor(Value, 0xFF)
-const Result = a + Inverted + bit32.band(ps, FlagCarry)
-const Result8 = Result % 0x100
-local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
-if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Inverted)), bit32.bxor(a, Result)), 0x80) then
-Flags = bit32.bor(Flags, FlagOverflow)
-end
-if Result > 0xFF then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-ps = Flags
-a = Result8
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 233 then
-if op <= 232 then
-if op <= 230 then
-if op == 230 then
-const Cycle = cycles + 4
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = buffer.readu8(CartMemory, Base + Pc % 0x100)
-const Value = buffer.readu8(InternalRam, Address)
-const New = (Value + 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-else
-if op == 232 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-x = (x + 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[x])
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 233 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-const Inverted = bit32.bxor(Value, 0xFF)
-const Result = a + Inverted + bit32.band(ps, FlagCarry)
-const Result8 = Result % 0x100
-local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
-if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Inverted)), bit32.bxor(a, Result)), 0x80) then
-Flags = bit32.bor(Flags, FlagOverflow)
-end
-if Result > 0xFF then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-ps = Flags
-a = Result8
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 234 then
-if op == 234 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-
-op = -1
-break
-end
-end
-end
-else
-if op == 235 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(CartMemory, Base + Pc % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-const Inverted = bit32.bxor(Value, 0xFF)
-const Result = a + Inverted + bit32.band(ps, FlagCarry)
-const Result8 = Result % 0x100
-local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
-if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Inverted)), bit32.bxor(a, Result)), 0x80) then
-Flags = bit32.bor(Flags, FlagOverflow)
-end
-if Result > 0xFF then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-ps = Flags
-a = Result8
-op = -1
-break
-end
-end
-end
-end
-end
-end
-else
-if op <= 245 then
-if op <= 240 then
-if op <= 238 then
-if op <= 236 then
-if op == 236 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-local Value = -1
-if Address < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-else
-const DataBase = PrgDirect[Address // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Address % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-local Flags = bit32.band(ps, 0x7C)
-if x >= Value then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-if x == Value then
-Flags = bit32.bor(Flags, FlagZero)
-end
-if bit32.btest(x - Value, 0x80) then
-Flags = bit32.bor(Flags, FlagNegative)
-end
-ps = Flags
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 238 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-if Address < 0x2000 then
-const Value = buffer.readu8(InternalRam, bit32.band(Address, InternalRamMask))
-const New = (Value + 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
-buffer.writeu8(InternalRam, bit32.band(Address, InternalRamMask), New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 240 then
-const Cycle = cycles + 2
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Operand = buffer.readu8(CartMemory, Base + Pc % 0x100)
-if bit32.btest(ps, FlagZero) then
-const Offset = if Operand >= 0x80 then Operand - 0x100 else Operand
-const Next = Pc + 1
-const Target = Next + Offset
-if bit32.band(Target, 0xFF00) == bit32.band(Next, 0xFF00) then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100 + 1)
-pc = Target
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-if Offset < 0 then
-CycleCount = cycles
-TrySkipLoop(Next - 2, Target, false)
-cycles = CycleCount
-pend = PrevRunIrq or PrevNeedNmi
-end
-op = -1
-break
-end
-else
-pc = Pc + 1
-cycles = Cycle - 1
-busE = Operand
-busI = Operand
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 244 then
-if op == 244 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-else
-if op == 245 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Value = buffer.readu8(InternalRam, (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100)
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-const Inverted = bit32.bxor(Value, 0xFF)
-const Result = a + Inverted + bit32.band(ps, FlagCarry)
-const Result8 = Result % 0x100
-local Flags = bit32.bor(bit32.band(ps, 0x3C), ZeroNegative[Result8])
-if bit32.btest(bit32.band(bit32.bnot(bit32.bxor(a, Inverted)), bit32.bxor(a, Result)), 0x80) then
-Flags = bit32.bor(Flags, FlagOverflow)
-end
-if Result > 0xFF then
-Flags = bit32.bor(Flags, FlagCarry)
-end
-ps = Flags
-a = Result8
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op <= 250 then
-if op <= 248 then
-if op <= 246 then
-if op == 246 then
-const Cycle = cycles + 5
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Address = (buffer.readu8(CartMemory, Base + Pc % 0x100) + x) % 0x100
-const Value = buffer.readu8(InternalRam, Address)
-const New = (Value + 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
-buffer.writeu8(InternalRam, Address, New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 1) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-else
-if op == 248 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-ps = bit32.bor(ps, 0x08)
-op = -1
-break
-end
-end
-end
-end
-else
-if op == 250 then
-const Cycle = cycles + 1
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 then
-const Dummy = buffer.readu8(CartMemory, Base + Pc % 0x100)
-cycles = Cycle
-busE = Dummy
-busI = Dummy
-
-op = -1
-break
-end
-end
-end
-end
-else
-if op <= 252 then
-if op == 252 then
-const Cycle = cycles + 3
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-if bit32.band(Indexed, 0xFF00) == bit32.band(Address, 0xFF00) then
-
-local Value = -1
-if Indexed < 0x2000 then
-Value = buffer.readu8(InternalRam, bit32.band(Indexed, InternalRamMask))
-else
-const DataBase = PrgDirect[Indexed // 0x100]
-if DataBase ~= -1 then
-Value = buffer.readu8(CartMemory, DataBase + Indexed % 0x100)
-end
-end
-if Value ~= -1 then
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = Value
-busI = Value
-
-op = -1
-break
-end
-end
-end
-end
-end
-else
-if op == 254 then
-const Cycle = cycles + 6
-if Cycle < slow then
-const Pc = pc
-const Base = Page
-if Pc % 0x100 ~= 0 and Pc % 0x100 < 0xFF then
-const Address = buffer.readu16(CartMemory, Base + Pc % 0x100)
-const Indexed = Address + x
-const Dummy = bit32.bor(bit32.band(Address, 0xFF00), Indexed % 0x100)
-const Target = Indexed % 0x10000
-if Target < 0x2000 and (Dummy < 0x2000 or PrgDirect[Dummy // 0x100] >= 0) then
-const Value = buffer.readu8(InternalRam, bit32.band(Target, InternalRamMask))
-const New = (Value + 1) % 0x100
-ps = bit32.bor(bit32.band(ps, 0x7D), ZeroNegative[New])
-buffer.writeu8(InternalRam, bit32.band(Target, InternalRamMask), New)
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle - 1
-end
-if LogWriteCycles then
-WriteLogCount += 1
-WriteLog[WriteLogCount % WriteLogSize + 1] = Cycle
-end
-pc = (Pc + 2) % 0x10000
-cycles = Cycle
-busE = New
-busI = New
-op = -1
-break
-end
-end
-end
-end
-end
-end
-end
-end
-end
-end
-end
-until true
-
-if op < 0 then
--- A plain instruction ran: the interrupt poll the regular path makes after every instruction
-if pend then
-A = a
-X = x
-Y = y
-PS = ps
-SP = sp
-PC = pc
-CycleCount = cycles
-ExternalOpenBus = busE
-InternalOpenBus = busI
-Interrupt()
-if FrameStopped then
-break
-end
-a, x, y, ps, sp, pc = A, X, Y, PS, SP, PC
-cycles, slow = CycleCount, SlowCycle
-busE, busI = ExternalOpenBus, InternalOpenBus
-pend = PrevRunIrq or PrevNeedNmi
-end
-continue
-end
-
--- Not a plain instruction: the regular handler runs it
-A = a
-X = x
-Y = y
-PS = ps
-SP = sp
-PC = pc
-CycleCount = cycles
-ExternalOpenBus = busE
-InternalOpenBus = busI
-else
-A = a
-X = x
-Y = y
-PS = ps
-SP = sp
-PC = pc
-CycleCount = cycles
-ExternalOpenBus = busE
-InternalOpenBus = busI
-op = SlowRead(pc, true)
-PC = (pc + 1) % 0x10000
-end
-
-Dispatch[op]()
-
-if PrevRunIrq or PrevNeedNmi then
-Interrupt()
-end
-
-if FrameStopped then
-break
-end
-
-a, x, y, ps, sp, pc = A, X, Y, PS, SP, PC
-cycles, slow = CycleCount, SlowCycle
-busE, busI = ExternalOpenBus, InternalOpenBus
-pend = PrevRunIrq or PrevNeedNmi
-end
+			a, x, y, ps, sp, pc = A, X, Y, PS, SP, PC
+			cycles, slow = CycleCount, SlowCycle
+			busE, busI = ExternalOpenBus, InternalOpenBus
+			pend = PrevRunIrq or PrevNeedNmi
+		end
 	end
 
 	-- Region: "Ntsc" | "Pal" | "Dendy"

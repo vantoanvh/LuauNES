@@ -391,14 +391,77 @@ const MaxModuleLength = 199000
 -- RunFrame's dispatch loop: a balanced tree over the opcodes that have a fast path, each leaf running the
 -- instruction with the registers in locals; an instruction that is not plain falls out of the tree to its
 -- regular handler (see CpuFastPaths.luau)
+const function Block(Code: string, Tabs: number): string
+	return (string.gsub(Code, "[^\n]+", string.rep("\t", Tabs) .. "%0"))
+end
+
+-- A leaf's guards nest: `if Cycle < slow then ... if Base ~= -1 then ... end end`. When the if is the last
+-- statement, failing it ends the leaf just as well as `break` (out of the repeat, to the regular handler), so the
+-- guard can be an early exit and its body needs no further indentation: much shorter and easier to read.
+const function Flatten(Code: string): string
+	const Lines = {}
+	for _, Line in string.split(Code, "\n") do
+		if Line ~= "" then
+			table.insert(Lines, Line)
+		end
+	end
+
+	while true do
+		local Last = #Lines
+		if Last < 3 or Lines[Last] ~= "end" then
+			break
+		end
+
+		-- The line that opens the last statement: the nearest earlier line without indentation
+		local Open = Last - 1
+		while Open >= 1 and string.sub(Lines[Open], 1, 1) == "\t" do
+			Open -= 1
+		end
+		const Condition = if Open >= 1 then string.match(Lines[Open], "^if (.+) then$") else nil
+		if Condition == nil or Open == Last - 1 then
+			break
+		end
+		local HasElse = false
+		for Index = Open + 1, Last - 1 do
+			if string.match(Lines[Index], "^else") then
+				HasElse = true
+			end
+		end
+		if HasElse then
+			break
+		end
+
+		const Flattened = {}
+		for Index = 1, Open - 1 do
+			table.insert(Flattened, Lines[Index])
+		end
+		table.insert(Flattened, `if not ({Condition}) then break end`)
+		for Index = Open + 1, Last - 1 do
+			table.insert(Flattened, (string.gsub(Lines[Index], "^\t", "")))
+		end
+		table.move(Flattened, 1, #Flattened, 1, Lines)
+		for Index = #Flattened + 1, #Lines do
+			Lines[Index] = nil
+		end
+	end
+
+	return table.concat(Lines, "\n")
+end
+
+-- Opcodes per comparison chain at the bottom of the tree
+const ChainLength = 4
+
 const function Tree(Items: { { Opcode: number, Code: string } }, First: number, Last: number): string
-	if First == Last then
-		const Item = Items[First]
-		return `if op == {Item.Opcode} then\n{Item.Code}\nend`
+	if Last - First + 1 <= ChainLength then
+		local Text = ""
+		for Index = First, Last do
+			Text ..= `{if Index == First then "if" else "elseif"} op == {Items[Index].Opcode} then\n{Block(Flatten(Items[Index].Code), 1)}\n`
+		end
+		return Text .. "end"
 	end
 
 	const Middle = (First + Last) // 2
-	return `if op <= {Items[Middle].Opcode} then\n{Tree(Items, First, Middle)}\nelse\n{Tree(Items, Middle + 1, Last)}\nend`
+	return `if op <= {Items[Middle].Opcode} then\n{Block(Tree(Items, First, Middle), 1)}\nelse\n{Block(Tree(Items, Middle + 1, Last), 1)}\nend`
 end
 
 const Spill = "A = a\nX = x\nY = y\nPS = ps\nSP = sp\nPC = pc\nCycleCount = cycles\nExternalOpenBus = busE\nInternalOpenBus = busI"
@@ -478,11 +541,9 @@ const RunLoopTail = [=[
 	pend = PrevRunIrq or PrevNeedNmi
 end]=]
 
--- The loop's lines have no indentation: it is generated code, and the leading tabs of its deep tree would take a
--- third of the space a script has
 const function BuildLoop(Items: { { Opcode: number, Code: string } }): string
-	const Text = RunLoopHead .. "\trepeat\n" .. Tree(Items, 1, #Items) .. "\nuntil true\n" .. RunLoopAfterTree .. Spill .. "\n" .. RunLoopMiddle .. Spill .. "\n" .. RunLoopElse .. Spill .. "\n" .. RunLoopTail
-	return (string.gsub(Text, "\n\t+", "\n"))
+	const Text = RunLoopHead .. "\t\trepeat\n" .. Block(Tree(Items, 1, #Items), 3) .. "\n\t\tuntil true\n" .. RunLoopAfterTree .. Block(Spill, 4) .. "\n" .. RunLoopMiddle .. Block(Spill, 2) .. "\n" .. RunLoopElse .. Block(Spill, 2) .. "\n" .. RunLoopTail
+	return Block(Text, 2)
 end
 
 const TemplateHandle = Fs.open(TemplatePath, "r")
