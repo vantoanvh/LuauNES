@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	APU length counter, a port of MesenCE's ApuLengthCounter. Reloads are deferred to Reload (run after

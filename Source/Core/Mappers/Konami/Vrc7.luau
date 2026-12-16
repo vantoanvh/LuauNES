@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 85 (VRC7), a port of MesenCE's VRC7: three switchable 8 KB PRG banks, eight 1 KB CHR banks,

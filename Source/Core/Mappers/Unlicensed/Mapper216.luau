@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 216 (Bonza), a port of MesenCE's Mapper216: address bit 0 selects the 32 KB PRG bank, bits 1-3

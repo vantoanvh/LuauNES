@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Turns the console's audio log into PCM exactly as MesenCE's NesSoundMixer at 96 kHz (default volumes,

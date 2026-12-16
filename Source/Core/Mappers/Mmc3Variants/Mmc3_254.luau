@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 254, a port of MesenCE's MMC3_254: MMC3 whose $6000-$7FFF reads are XORed with the last $A001

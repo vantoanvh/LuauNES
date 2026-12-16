@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 185 (CNROM with CHR copy protection), a port of MesenCE's CnromProtect: fixed 32 KB PRG, CHR

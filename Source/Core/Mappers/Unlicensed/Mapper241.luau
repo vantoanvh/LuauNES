@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 241, a port of MesenCE's Mapper241: writes to $8000-$FFFF select the 32 KB PRG bank.

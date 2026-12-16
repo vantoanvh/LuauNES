@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 67 (Sunsoft-3), a port of MesenCE's Sunsoft3: 16 KB PRG and 2 KB CHR banking, mirroring

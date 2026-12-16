@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 97 (Irem TAM-S1), a port of MesenCE's IremTamS1: last 16 KB PRG bank fixed at $8000, switchable

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 323 (Farid's SLROM 8-in-1), a port of MesenCE's FaridSlrom (an MMC1 subclass): an outer 128 KB

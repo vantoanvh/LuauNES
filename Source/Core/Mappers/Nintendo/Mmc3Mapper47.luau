@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 47 (NES-QJ, Super Spike V'Ball + Nintendo World Cup), a port of MesenCE's MMC3_47: MMC3 with a

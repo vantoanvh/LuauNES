@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 200, a port of MesenCE's Mapper200: address bits 0-2 select a mirrored 16 KB PRG bank and the

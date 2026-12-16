@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 219, a port of MesenCE's MMC3_219: MMC3 IRQ/mirroring/RAM whose PRG/CHR banks are set only by

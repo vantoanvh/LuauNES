@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 285 (A65AS multicart), a port of MesenCE's A65AS: one register selecting 32 KB or UNROM-like

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 179 (Henggedianzi), a port of MesenCE's Henggedianzi179: the 32 KB PRG bank register at

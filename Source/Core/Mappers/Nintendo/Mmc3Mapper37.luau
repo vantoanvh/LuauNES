@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 37 (PAL-ZZ, Super Mario Bros. + Tetris + Nintendo World Cup), a port of MesenCE's MMC3_37: MMC3

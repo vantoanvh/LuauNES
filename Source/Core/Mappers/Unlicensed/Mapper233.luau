@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 233 (42-in-1 reset-based multicarts), a port of MesenCE's Mapper233 (a Mapper226 subclass): PRG

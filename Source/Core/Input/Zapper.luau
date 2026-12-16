@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	NES Zapper, a port of MesenCE's Zapper and VsZapper: the trigger and a light sensor that sees a bright

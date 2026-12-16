@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	The Yamaha YMF288 (OPN3-L) as ymfm models it at medium fidelity: a port of ymfm::ymf288 with one output

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Namco 163 expansion audio, a port of MesenCE's Namco163Audio: up to eight wavetable channels whose

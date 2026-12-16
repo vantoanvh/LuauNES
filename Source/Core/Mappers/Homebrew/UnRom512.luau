@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 30 (UNROM 512), a port of MesenCE's UnRom512: UNROM with 32 KB CHR RAM banking, optional

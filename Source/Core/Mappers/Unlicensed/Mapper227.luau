@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 227 (1200-in-1 and similar multicarts), a port of MesenCE's Mapper227: the address selects the

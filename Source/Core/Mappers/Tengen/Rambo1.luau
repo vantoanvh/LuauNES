@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 64 (Tengen RAMBO-1), a port of MesenCE's Rambo1: MMC3-like banking with a third switchable PRG

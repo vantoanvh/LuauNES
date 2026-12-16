@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Standard NES controller, a port of MesenCE's NesController: an 8-bit report shifted out of $4016/$4017

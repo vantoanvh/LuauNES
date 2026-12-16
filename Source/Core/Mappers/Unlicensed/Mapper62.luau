@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 62 (Super 700-in-1), a port of MesenCE's Mapper62: the address selects the PRG bank (16 KB or

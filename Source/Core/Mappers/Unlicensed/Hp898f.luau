@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 319 (HP-898F multicart), a port of MesenCE's Hp898f: CHR and PRG/mirroring registers at

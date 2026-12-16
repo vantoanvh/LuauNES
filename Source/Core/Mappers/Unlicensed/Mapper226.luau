@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 226 (76-in-1 and similar multicarts), a port of MesenCE's Mapper226: two registers select the

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 238, a port of MesenCE's MMC3_238: MMC3 with a protection register at $4020-$7FFF (written

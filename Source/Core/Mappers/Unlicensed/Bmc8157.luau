@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 301 (8157 multicart), a port of MesenCE's Bmc8157: inner/outer PRG banks, UNROM-like modes

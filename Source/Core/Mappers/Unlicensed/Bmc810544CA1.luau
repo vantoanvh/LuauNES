@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 261 (810544-C-A1 multicart), a port of MesenCE's Bmc810544CA1: PRG bank and mode, CHR bank

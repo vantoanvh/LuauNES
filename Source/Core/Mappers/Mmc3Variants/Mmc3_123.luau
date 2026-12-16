@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 123, a port of MesenCE's MMC3_123: MMC3 with a scrambled register index and a $5800-$5FFF

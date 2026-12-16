@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 42 (FDS conversions), a port of MesenCE's Mapper42: fixed last 32 KB PRG at $8000, a switchable

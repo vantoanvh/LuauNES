@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Spansion S29 flash chip, a port of MesenCE's FlashS29 (used by Rainbow for PRG and CHR ROM): the unlock

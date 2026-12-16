@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 18 (Jaleco SS88006), a port of MesenCE's JalecoSs88006: three switchable 8 KB PRG banks and

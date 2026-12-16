@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 197, a port of MesenCE's MMC3_197: MMC3 with 4 KB + 2x 2 KB CHR banking.

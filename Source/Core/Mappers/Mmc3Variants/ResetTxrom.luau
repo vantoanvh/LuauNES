@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 313 (reset-based TxROM multicart), a port of MesenCE's ResetTxrom: MMC3 whose 128 KB PRG /

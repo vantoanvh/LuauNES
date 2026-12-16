@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 283 (GS-2004), a port of MesenCE's Gs2004: a 32 KB PRG bank register and PRG ROM page $20

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	UNL-YOKO (mapper 264), a port of MesenCE's Yoko: 8 KB PRG registers (or 16 KB/32 KB outer bank modes),

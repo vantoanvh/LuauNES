@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 118 (TKSROM/TLSROM), a port of MesenCE's TxSRom: MMC3 whose CHR bank registers' bit 7 also

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 5 (MMC5), a port of MesenCE's MMC5: PRG/CHR banking modes with RAM banks, separate CHR sets

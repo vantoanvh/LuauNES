@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 268 (COOLBOY/MINDKIDS), a port of MesenCE's MMC3_Coolboy (itself from FCEUX): MMC3 with 4 outer

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Drawn background lines, kept between frames: the PPU copies a line's pixels from here instead of drawing

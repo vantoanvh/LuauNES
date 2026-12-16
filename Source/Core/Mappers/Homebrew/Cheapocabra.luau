@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 111 (Cheapocabra/GTROM), a port of MesenCE's Cheapocabra: one register at $5000-$5FFF and

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 182, a port of MesenCE's MMC3_182: MMC3 with shuffled register addresses and a scrambled

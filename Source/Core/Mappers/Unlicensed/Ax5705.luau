@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 530 (AX5705), a port of MesenCE's Ax5705: two switchable 8 KB PRG banks and eight 1 KB CHR

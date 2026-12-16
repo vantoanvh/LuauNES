@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 108 (Bubble Bobble / ProWres FDS conversions), a port of MesenCE's Bb: fixed 32 KB PRG at

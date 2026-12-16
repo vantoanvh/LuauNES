@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 32 (Irem G-101), a port of MesenCE's IremG101: two switchable 8 KB PRG banks with a swap mode,

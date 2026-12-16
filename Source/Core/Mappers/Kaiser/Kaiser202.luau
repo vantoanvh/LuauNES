@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mappers 56 and 142 (Kaiser KS202 / KS7032), a port of MesenCE's Kaiser202: four 8 KB PRG registers (the

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	BMC-T-262 (mapper 265), a port of MesenCE's T262: the address selects the outer bank, the PRG mode and

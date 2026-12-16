@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	SST39SF040 flash chip, a port of MesenCE's FlashSST39SF040 (used by UNROM 512 and Cheapocabra/GTROM):

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 292 (Dragon Fighter), a port of MesenCE's DragonFighter: MMC3 with a $6000-$6FFF PRG register and

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	2C02 PPU, a port of MesenCE's NesPpu/DefaultNesPpu with MesenCE's default settings folded in

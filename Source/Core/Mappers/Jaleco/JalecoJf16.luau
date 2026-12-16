@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 78 (Jaleco JF-16), a port of MesenCE's JalecoJf16: 16 KB PRG at $8000 (last bank fixed at

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Famicom Disk System (MesenCE mapper id 65535), a port of MesenCE's Fds: the BIOS at $E000, 32 KB of

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 240, a port of MesenCE's Mapper240: a register at $4020-$5FFF selects the 32 KB PRG bank (high

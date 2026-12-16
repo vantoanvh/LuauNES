@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	One NES console: builds and wires the cartridge, bus, CPU, PPU, APU and controller ports, and runs

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Konami VRC IRQ counter (VRC4/VRC6/VRC7), a port of MesenCE's VrcIrq: an 8-bit up counter clocked

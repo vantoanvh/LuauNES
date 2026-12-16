@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	When the PPU's A12 line can next rise after staying low for 3 CPU cycles (the MMC3 filter: lows of 4 dots

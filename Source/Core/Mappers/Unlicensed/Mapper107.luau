@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 107, a port of MesenCE's Mapper107: one register selects the 32 KB PRG bank (value >> 1) and

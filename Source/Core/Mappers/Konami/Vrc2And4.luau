@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mappers 21, 22, 23, 25, 27 and 183 (VRC2/VRC4), a port of MesenCE's VRC2_4: 8 KB PRG banks with a

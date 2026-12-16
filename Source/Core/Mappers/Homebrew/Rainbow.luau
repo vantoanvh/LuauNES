@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 682 (Rainbow), a port of MesenCE's Rainbow and RainbowAudio: PRG banking of ROM, RAM and FPGA RAM

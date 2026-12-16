@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 198, a port of MesenCE's MMC3_198: MMC3 with 4 KB of work RAM mirrored at $5000-$7FFF, PRG

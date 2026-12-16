@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	One UNL-DripGame sound channel, a port of MesenCE's UnlDripGameAudio: a 256-byte sample FIFO played at a

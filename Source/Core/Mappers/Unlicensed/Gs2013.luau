@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	UNIF GS-2013, a port of MesenCE's Gs2013: a 32 KB PRG bank register and PRG ROM page $1F (8 KB)

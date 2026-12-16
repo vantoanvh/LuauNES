@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	APU noise channel, a port of MesenCE's NoiseChannel (with its ApuTimer).

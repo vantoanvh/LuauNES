@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mappers 11 (Color Dreams) and 144 (AGCI 50282), a port of MesenCE's ColorDreams: 32 KB PRG and 8 KB

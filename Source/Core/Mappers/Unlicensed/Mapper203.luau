@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 203, a port of MesenCE's Mapper203: value bits 2-7 select a mirrored 16 KB PRG bank, bits 0-1

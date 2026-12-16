@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 15 (100-in-1 Contra Function 16), a port of MesenCE's Mapper15: four PRG banking modes selected

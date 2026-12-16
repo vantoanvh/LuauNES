@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 115, a port of MesenCE's MMC3_115: MMC3 with a $4100-$7FFF outer register (16/32 KB PRG

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 215 (UNL-8237), a port of MesenCE's MMC3_215: MMC3 with scrambled register addresses and index

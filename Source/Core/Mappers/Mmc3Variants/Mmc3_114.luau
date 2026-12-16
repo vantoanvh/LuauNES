@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 114, a port of MesenCE's MMC3_114: MMC3 (revision A IRQs) with shuffled register addresses, a

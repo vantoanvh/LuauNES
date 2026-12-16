@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 349 (G-146 multicart), a port of MesenCE's BmcG146: PRG bank, PRG mode (NROM-128/256 or

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 140 (Jaleco JF-11/JF-14), a port of MesenCE's JalecoJf11_14: 32 KB PRG and 8 KB CHR banks from

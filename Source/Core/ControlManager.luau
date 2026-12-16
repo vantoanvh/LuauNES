@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Controller ports, a port of MesenCE's NesControlManager for an NES-001: the devices on ports 1 and 2 and

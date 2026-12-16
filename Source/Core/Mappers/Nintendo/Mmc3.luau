@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 4 (MMC3/MMC6, and the MC-ACC clone on submapper 3), a port of MesenCE's MMC3 and McAcc.

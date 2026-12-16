@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 228 (Action 52 / Cheetahmen II), a port of MesenCE's ActionEnterprises: PRG chip/bank, CHR

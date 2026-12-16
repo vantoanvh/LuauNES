@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 187, a port of MesenCE's MMC3_187: MMC3 with a $5000/$6000 PRG override register (16/32 KB

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 73 (VRC3), a port of MesenCE's VRC3: 16 KB switchable PRG at $8000 and a 16-bit (or 8-bit)

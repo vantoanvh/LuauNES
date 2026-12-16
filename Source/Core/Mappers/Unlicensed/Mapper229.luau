@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 229 (31-in-1), a port of MesenCE's Mapper229: the address selects the 8 KB CHR bank, a mirrored

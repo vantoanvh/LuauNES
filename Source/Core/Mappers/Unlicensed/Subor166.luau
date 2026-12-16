@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mappers 166 and 167 (Subor), a port of MesenCE's Subor166: four registers select 32 KB NROM, inverted

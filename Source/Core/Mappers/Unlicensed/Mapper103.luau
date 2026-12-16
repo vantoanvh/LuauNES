@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 103 (Doki Doki Panic FDS conversion), a port of MesenCE's Mapper103: fixed 32 KB PRG with

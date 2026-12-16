@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	OPLL sound core of the Konami VRC7, a port of emu2413 v1.5.9 as MesenCE configures it: chip type VRC7 with

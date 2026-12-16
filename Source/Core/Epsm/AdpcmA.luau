@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	ADPCM-A of the YMF288 (the six rhythm channels that play from the 8 KB sample ROM), a port of ymfm's

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	APU frame counter, a port of MesenCE's ApuFrameCounter: quarter/half frame clocks, the 4-step

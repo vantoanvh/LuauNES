@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Famicom Network System (MesenCE's special mapper id 65532), a port of MesenCE's FnsMmc1: MMC1 with

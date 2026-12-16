@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 60 (reset-based 4-in-1), a port of MesenCE's Mapper60: each soft reset selects the next of four

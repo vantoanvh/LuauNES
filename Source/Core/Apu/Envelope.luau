@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	APU volume envelope with its length counter, a port of MesenCE's ApuEnvelope.

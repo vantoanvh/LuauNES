@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 255 (110-in-1 multicart), a port of MesenCE's Bmc255: PRG bank, PRG mode, CHR bank and

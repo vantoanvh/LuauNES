@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	VRC6 expansion audio, a port of MesenCE's Vrc6Audio, Vrc6Pulse and Vrc6Saw: two pulse channels with a

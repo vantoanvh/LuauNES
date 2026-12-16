@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 121, a port of MesenCE's MMC3_121: MMC3 with protection registers at $5000-$5FFF, extra PRG

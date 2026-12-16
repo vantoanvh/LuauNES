@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	APU pulse channel, a port of MesenCE's SquareChannel (with its ApuTimer). Also used by MMC5's pulses.

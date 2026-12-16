@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 262 (Street Heroes), a port of MesenCE's MMC3_StreetHeroes: MMC3 with a $4100 register adding

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 0 (NROM): fixed 16/32 KB PRG and 8 KB CHR.

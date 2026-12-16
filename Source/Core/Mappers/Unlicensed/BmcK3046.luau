@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 336 (K-3046 multicart), a port of MesenCE's BmcK3046: UNROM with an outer 128 KB bank in the

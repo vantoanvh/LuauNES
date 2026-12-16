@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 28 (Action 53), a port of MesenCE's Action53: a register select at $5000-$5FFF and four registers

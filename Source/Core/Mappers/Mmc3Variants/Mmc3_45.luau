@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 45, a port of MesenCE's MMC3_45: MMC3 multicart with 4 outer registers written in turn at

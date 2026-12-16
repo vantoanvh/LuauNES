@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 258 (UNL-158B), a port of MesenCE's Unl158B: MMC3 with a $5000 16/32 KB PRG override register

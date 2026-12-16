@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	BNROM (mapper 34 submapper 2, or submapper 0 without CHR ROM), a port of MesenCE's BnRom: 32 KB PRG

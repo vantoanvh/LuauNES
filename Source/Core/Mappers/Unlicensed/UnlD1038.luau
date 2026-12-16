@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 59 (D1038), a port of MesenCE's UnlD1038: the address selects the PRG bank (16 KB or 32 KB), the

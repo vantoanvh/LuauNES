@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 199, a port of MesenCE's MMC3_199: MMC3 with 4 extra registers (the last two PRG pages, CHR

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	MMC5 expansion audio, a port of MesenCE's Mmc5Audio: two pulse channels without sweep, clocked every

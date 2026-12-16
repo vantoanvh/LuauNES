@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 46 (Rumble Station), a port of MesenCE's ColorDreams46: an outer register at $6000-$7FFF and a

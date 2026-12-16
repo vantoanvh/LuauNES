@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 14 (SL-1632), a port of MesenCE's MMC3_14: an MMC3 that also has a VRC2-style mode (the default)

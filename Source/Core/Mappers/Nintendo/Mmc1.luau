@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 1 (MMC1), a port of MesenCE's MMC1: serial 5-bit register writes (consecutive-cycle writes

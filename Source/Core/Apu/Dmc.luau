@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	APU delta modulation channel, a port of MesenCE's DeltaModulationChannel (with its ApuTimer),

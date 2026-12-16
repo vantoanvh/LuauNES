@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 113, MesenCE's Nina03_06 in multicart mode (new Nina03_06(true)).

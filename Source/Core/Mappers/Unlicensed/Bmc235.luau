@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 235 (Golden Game multicarts), a port of MesenCE's Bmc235: PRG bank, PRG mode and mirroring

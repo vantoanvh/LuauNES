@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 66 (GxROM), a port of MesenCE's GxRom: 32 KB PRG and 8 KB CHR banks from one register.

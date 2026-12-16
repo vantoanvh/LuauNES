@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 94 (UN1ROM), a port of MesenCE's UnRom_94: 16 KB PRG bank at $8000 from bits 2-4, last bank

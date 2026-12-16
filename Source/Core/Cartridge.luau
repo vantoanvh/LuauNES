@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Cartridge memory and mapper framework, a port of MesenCE's BaseMapper: PRG/CHR page tables at

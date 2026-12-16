@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 289 (60311C multicart), a port of MesenCE's Bmc60311C: mode and outer bank registers at

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 230 (22-in-1), a port of MesenCE's Mapper230: each soft reset toggles between the Contra mode

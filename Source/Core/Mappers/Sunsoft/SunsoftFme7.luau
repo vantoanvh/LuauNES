@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 69 (Sunsoft FME-7 / 5A / 5B), a port of MesenCE's SunsoftFme7: a command register selecting

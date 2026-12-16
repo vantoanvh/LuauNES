@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 224 (Jncota KT-008), a port of MesenCE's MMC3_224: MMC3 with a $5000 outer bank bit for 1 MB of

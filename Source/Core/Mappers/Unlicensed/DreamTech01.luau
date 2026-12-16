@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 521 (DreamTech01), a port of MesenCE's DreamTech01: a 16 KB PRG bank register at $5020 and

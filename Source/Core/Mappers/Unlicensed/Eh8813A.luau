@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Mapper 519 (EH8813A multicart), a port of MesenCE's Eh8813A: PRG bank and mode decoded from the write

@@ -1,4 +1,5 @@
 --!optimize 2
+--!native
 
 --[[
 	Sunsoft 5B expansion audio, a port of MesenCE's Sunsoft5bAudio: three square tone channels of the
