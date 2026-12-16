@@ -8,7 +8,7 @@
 A fast, accurate **NES** emulator for Roblox, written in Luau. Version 2 is a full rewrite: a port of
 **[MesenCE](https://github.com/nesdev-org/MesenCE)**, checked against it frame by frame.
 
-- **Accurate:** passes all 147 [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) tests, and matches MesenCE's
+- **Accurate:** passes all 147/147 [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) tests, and matches MesenCE's
   video and audio on every frame of 304 test runs (after adding four hardware effects to MesenCE that it lacks).
 - **Fast:** Kirby's Adventure emulates at about 740 FPS in Studio (Ryzen 9 8940HX).
 - **286 mappers**, plus UNIF boards, Famicom Disk System, VS. System, NSF music and StudyBox.
