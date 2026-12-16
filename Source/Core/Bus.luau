@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	CPU address space handlers, the registration half of MesenCE's NesMemoryManager: one read and one

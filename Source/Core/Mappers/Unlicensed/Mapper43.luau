@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 43 (SMB2J conversion), a port of MesenCE's Mapper43: PRG ROM mapped at $5000-$7FFF and

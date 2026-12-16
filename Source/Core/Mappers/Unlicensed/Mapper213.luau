@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 213, a port of MesenCE's Mapper213: address bits 1-2 select the 32 KB PRG bank, bits 3-5 the

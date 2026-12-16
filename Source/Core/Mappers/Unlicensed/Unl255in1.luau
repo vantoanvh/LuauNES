@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	UNIF 255in1, a port of MesenCE's Unl255in1: address bits 2-3 select the 32 KB PRG bank, bits 0-2 the

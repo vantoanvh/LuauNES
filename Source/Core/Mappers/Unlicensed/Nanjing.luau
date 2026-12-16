@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 163 (Nanjing), a port of MesenCE's Nanjing: 32 KB PRG banks from registers at $5000-$5FFF, FCEUX's

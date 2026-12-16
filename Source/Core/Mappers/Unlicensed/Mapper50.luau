@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 50 (SMB2J conversion), a port of MesenCE's Mapper50: a scrambled 8 KB PRG bank at $C000, fixed

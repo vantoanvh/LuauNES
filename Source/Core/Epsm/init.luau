@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	The EPSM expansion (YMF288 on the Famicom expansion port) as a console component, a port of MesenCE's Epsm

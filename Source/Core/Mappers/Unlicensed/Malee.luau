@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	UNIF MALEE, a port of MesenCE's Malee: fixed PRG in 2 KB pages, with page 16 mapped at $6000-$67FF;

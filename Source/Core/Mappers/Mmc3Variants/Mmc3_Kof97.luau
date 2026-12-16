@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 263 (King of Fighters '97), a port of MesenCE's MMC3_Kof97: MMC3 with scrambled register

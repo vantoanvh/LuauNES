@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 39 (Study and Game 32-in-1), a port of MesenCE's Mapper39: writes select the 32 KB PRG bank;

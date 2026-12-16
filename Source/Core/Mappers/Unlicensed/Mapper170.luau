@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 170, a port of MesenCE's Mapper170: NROM-like banking with a protection latch written at $6502

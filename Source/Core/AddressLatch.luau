@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Register accesses that hit a background fetch halfway. A fetch takes two dots: the first latches the

@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 2 (UxROM): 16 KB switchable PRG at $8000, last bank fixed at $C000 (MesenCE's UNROM).

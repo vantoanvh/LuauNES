@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 196, a port of MesenCE's MMC3_196: MMC3 with shuffled register address lines and a $6000-$6FFF

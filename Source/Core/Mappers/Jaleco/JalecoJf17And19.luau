@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Jaleco JF-17 (mapper 72) and JF-19 (mapper 92), a port of MesenCE's JalecoJf17_19: PRG and CHR banks

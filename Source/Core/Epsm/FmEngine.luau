@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	FM core of the Yamaha YMF288: six channels of four operators with the OPNA register set, a port of ymfm's

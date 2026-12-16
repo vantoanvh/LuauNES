@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 259 (BMC-F-15), a port of MesenCE's MMC3_BmcF15: MMC3 IRQ/CHR with 16/32 KB PRG banks from a

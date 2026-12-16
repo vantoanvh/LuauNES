@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 231 (20-in-1), a port of MesenCE's Mapper231: the address selects two 16 KB PRG banks (the first

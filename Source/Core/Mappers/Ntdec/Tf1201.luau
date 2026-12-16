@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 298 (UNL-TF1201), a port of MesenCE's Tf1201: VRC-like nibble-written 1 KB CHR banks, two 8 KB PRG

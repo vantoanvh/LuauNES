@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	VRC7 expansion audio, a port of MesenCE's Vrc7Audio: the OPLL (Emu2413) sampled at 49716 Hz from the CPU

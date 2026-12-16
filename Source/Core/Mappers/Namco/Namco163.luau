@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mappers 19 and 210 (Namco 163/175/340), a port of MesenCE's Namco163: three 8 KB PRG banks, eight 1 KB

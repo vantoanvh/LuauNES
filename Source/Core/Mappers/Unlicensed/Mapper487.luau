@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 487, a port of MesenCE's Mapper487: an outer bank register ($4180-style) and a NINA-03-style

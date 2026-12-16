@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 77 (Irem LROG017, Napoleon Senki), a port of MesenCE's IremLrog017: 32 KB PRG and 2 KB CHR ROM

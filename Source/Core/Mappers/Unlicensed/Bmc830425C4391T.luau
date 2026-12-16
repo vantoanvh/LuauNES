@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 320 (830425C-4391T multicart), a port of MesenCE's Bmc830425C4391T: an inner bank latch and

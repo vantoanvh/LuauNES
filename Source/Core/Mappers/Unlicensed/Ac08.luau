@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	UNIF AC08, a port of MesenCE's Ac08: fixed 32 KB PRG at $8000, a switchable 8 KB PRG ROM bank at

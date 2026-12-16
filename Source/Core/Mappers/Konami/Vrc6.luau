@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mappers 24 and 26 (VRC6a/VRC6b), a port of MesenCE's VRC6: a 16 KB and an 8 KB switchable PRG bank,

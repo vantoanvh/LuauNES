@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 68 (Sunsoft-4), a port of MesenCE's Sunsoft4: 16 KB PRG and 2 KB CHR banking, CHR ROM as

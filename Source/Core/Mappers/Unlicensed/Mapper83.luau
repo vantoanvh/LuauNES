@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 83 (Cony/Yoko), a port of MesenCE's Mapper83: 8 KB PRG and 1 KB/2 KB CHR registers or a 32 KB

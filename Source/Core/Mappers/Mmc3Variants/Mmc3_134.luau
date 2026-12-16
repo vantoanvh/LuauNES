@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 134, a port of MesenCE's MMC3_134: MMC3 with a $6001 outer register (256 KB PRG / 256 KB CHR

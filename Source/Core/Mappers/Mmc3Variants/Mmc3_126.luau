@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 126, a port of MesenCE's MMC3_126: MMC3 multicart with 4 outer registers at $6000-$7FFF (PRG/CHR

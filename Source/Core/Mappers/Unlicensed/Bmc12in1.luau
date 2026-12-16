@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 331 (12-in-1 multicart), a port of MesenCE's Bmc12in1: two 4 KB CHR registers whose low bits

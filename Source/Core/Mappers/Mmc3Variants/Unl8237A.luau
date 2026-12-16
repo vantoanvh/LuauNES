@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	UNIF UNL-8237A (mapper 215.1), a port of MesenCE's Unl8237A: MMC3_215 with a larger outer PRG/CHR bank

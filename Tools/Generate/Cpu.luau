@@ -5,10 +5,15 @@
 	Each handler is the operand fetch for its addressing mode followed by its operation, matching MesenCE's
 	NesCpu opcode and addressing mode tables (FetchOperand + the operation function).
 
+	RunFrame's instruction loop is generated too: it keeps the registers and clocks in locals and runs the common
+	instructions inline (the fast paths from CpuFastPaths.luau, which are also the first thing each opcode handler
+	tries); any other instruction goes through its regular handler.
+
 	Usage: lute run Tools/Generate/Cpu.luau
 ]]
 
 const Fs = require("@lute/fs")
+const FastPaths = require("./CpuFastPaths")
 
 const TemplatePath = "Tools/Generate/Cpu.luau.template"
 const OutputPath = "Source/Core/Generated/Cpu.luau"
@@ -333,6 +338,7 @@ const ModeNames = Words(ModeTable)
 assert(#OperationNames == 256 and #ModeNames == 256, "opcode tables must have 256 entries")
 
 const Handlers = { "\tconst Opcodes: { [string]: () -> () } = {}\n" }
+const InlineItems: { { Opcode: number, Code: string } } = {}
 const DispatchEntries: { string } = {}
 for Opcode = 0, 255 do
 	const Operation = OperationNames[Opcode + 1]
@@ -357,24 +363,174 @@ for Opcode = 0, 255 do
 
 	const Lines = if Code == "" then "" else `{Indent(Code)}\n`
 	const Hex = string.format("%02X", Opcode)
+
+	-- All the instruction's cycles at once when they are plain and no slow cycle is due (CpuFastPaths.luau)
+	local FastCode = FastPaths.Generate(Operation, Mode)
+	if FastCode == nil and (Mode == "Imp" or Mode == "Acc") then
+		FastCode = FastPaths.GenerateImplied(Operation, Code)
+	end
+	if FastCode ~= nil then
+		table.insert(InlineItems, { Opcode = Opcode, Code = FastPaths.Inline(FastCode) })
+	end
+
 	table.insert(Handlers, `\t-- {Operation} {Mode}\n\tfunction Opcodes.Op{Hex}()\n{Fetch}{Lines}\tend\n`)
 	table.insert(DispatchEntries, `\t\t[0x{Hex}] = Opcodes.Op{Hex},\n`)
 end
 
 table.insert(Handlers, `\tconst Dispatch = \{\n{table.concat(DispatchEntries)}\t}\n`)
 
+-- How often each opcode runs (in games and test ROMs, relative): the loop drops the ones that matter least
+-- when the module would be too long for a Roblox script. An opcode that is not listed weighs 1.
+const OpcodeWeights: { [number]: number } = {
+	[0x05] = 3, [0x08] = 4, [0x09] = 7, [0x0A] = 4, [0x10] = 52, [0x18] = 218, [0x20] = 84, [0x24] = 2, [0x28] = 4, [0x29] = 21, [0x2C] = 46, [0x2D] = 247, [0x30] = 4, [0x36] = 3, [0x38] = 13, [0x40] = 1, [0x45] = 19, [0x46] = 1, [0x48] = 32, [0x49] = 37, [0x4A] = 62, [0x4C] = 131, [0x59] = 1, [0x5D] = 52, [0x60] = 83, [0x65] = 122, [0x66] = 48, [0x68] = 17, [0x69] = 77, [0x6A] = 17, [0x6C] = 1, [0x6D] = 2, [0x7D] = 18, [0x84] = 4, [0x85] = 254, [0x86] = 27, [0x88] = 400, [0x8A] = 9, [0x8C] = 2, [0x8D] = 60, [0x90] = 56, [0x91] = 5, [0x95] = 5, [0x98] = 67, [0x99] = 79, [0x9A] = 6, [0x9D] = 57, [0xA0] = 11, [0xA2] = 6, [0xA4] = 9, [0xA5] = 248, [0xA6] = 33, [0xA8] = 62, [0xA9] = 95, [0xAA] = 25, [0xAD] = 29, [0xB0] = 343, [0xB1] = 13, [0xB5] = 4, [0xB9] = 13, [0xBA] = 3, [0xBC] = 4, [0xBD] = 90, [0xC0] = 1, [0xC4] = 1, [0xC5] = 21, [0xC6] = 3, [0xC8] = 44, [0xC9] = 400, [0xCA] = 140, [0xD0] = 400, [0xD5] = 1, [0xD8] = 3, [0xDD] = 6, [0xDE] = 6, [0xE0] = 11, [0xE4] = 5, [0xE6] = 327, [0xE8] = 37, [0xE9] = 297, [0xEA] = 60, [0xF0] = 64, [0xF1] = 1, [0xF9] = 1, [0xFE] = 5,
+}
+
+-- Roblox scripts hold fewer than 200000 characters (Tools/MakeModel.luau refuses a longer one)
+const MaxModuleLength = 199000
+
+-- RunFrame's dispatch loop: a balanced tree over the opcodes that have a fast path, each leaf running the
+-- instruction with the registers in locals; an instruction that is not plain falls out of the tree to its
+-- regular handler (see CpuFastPaths.luau)
+const function Tree(Items: { { Opcode: number, Code: string } }, First: number, Last: number): string
+	if First == Last then
+		const Item = Items[First]
+		return `if op == {Item.Opcode} then\n{Item.Code}\nend`
+	end
+
+	const Middle = (First + Last) // 2
+	return `if op <= {Items[Middle].Opcode} then\n{Tree(Items, First, Middle)}\nelse\n{Tree(Items, Middle + 1, Last)}\nend`
+end
+
+const Spill = "A = a\nX = x\nY = y\nPS = ps\nSP = sp\nPC = pc\nCycleCount = cycles\nExternalOpenBus = busE\nInternalOpenBus = busI"
+
+const RunLoopHead = [=[
+-- Registers and clocks live in locals while instructions run on the fast paths. They are written back before
+-- anything else reads them (the regular handlers, slow reads, interrupts) and read again after.
+const PrgDirect = PrgDirect
+const CartMemory = CartMemory
+const InternalRam = InternalRam
+const InternalRamMask = InternalRamMask
+const ZeroNegative = ZeroNegative
+const LogWriteCycles = LogWriteCycles
+local a, x, y, ps, sp, pc = A, X, Y, PS, SP, PC
+local cycles, slow = CycleCount, SlowCycle
+local busE, busI = ExternalOpenBus, InternalOpenBus
+local pend = PrevRunIrq or PrevNeedNmi
+
+while true do
+	local op = 0
+	const Fetch = cycles + 1
+	const Page = PrgDirect[pc // 0x100]
+
+	if Fetch < slow and Page ~= -1 then
+		op = buffer.readu8(CartMemory, Page + pc % 0x100)
+		pc = (pc + 1) % 0x10000
+		cycles = Fetch
+		busE = op
+		busI = op
+]=]
+
+const RunLoopAfterTree = [=[
+
+		if op < 0 then
+			-- A plain instruction ran: the interrupt poll the regular path makes after every instruction
+			if pend then
+]=]
+
+const RunLoopMiddle = [=[
+				Interrupt()
+				if FrameStopped then
+					break
+				end
+				a, x, y, ps, sp, pc = A, X, Y, PS, SP, PC
+				cycles, slow = CycleCount, SlowCycle
+				busE, busI = ExternalOpenBus, InternalOpenBus
+				pend = PrevRunIrq or PrevNeedNmi
+			end
+			continue
+		end
+
+		-- Not a plain instruction: the regular handler runs it
+]=]
+
+const RunLoopElse = [=[
+	else
+]=]
+
+const RunLoopTail = [=[
+		op = SlowRead(pc, true)
+		PC = (pc + 1) % 0x10000
+	end
+
+	Dispatch[op]()
+
+	if PrevRunIrq or PrevNeedNmi then
+		Interrupt()
+	end
+
+	if FrameStopped then
+		break
+	end
+
+	a, x, y, ps, sp, pc = A, X, Y, PS, SP, PC
+	cycles, slow = CycleCount, SlowCycle
+	busE, busI = ExternalOpenBus, InternalOpenBus
+	pend = PrevRunIrq or PrevNeedNmi
+end]=]
+
+-- The loop's lines have no indentation: it is generated code, and the leading tabs of its deep tree would take a
+-- third of the space a script has
+const function BuildLoop(Items: { { Opcode: number, Code: string } }): string
+	const Text = RunLoopHead .. "\trepeat\n" .. Tree(Items, 1, #Items) .. "\nuntil true\n" .. RunLoopAfterTree .. Spill .. "\n" .. RunLoopMiddle .. Spill .. "\n" .. RunLoopElse .. Spill .. "\n" .. RunLoopTail
+	return (string.gsub(Text, "\n\t+", "\n"))
+end
+
 const TemplateHandle = Fs.open(TemplatePath, "r")
-const Template = Fs.read(TemplateHandle)
+local Template = Fs.read(TemplateHandle)
 Fs.close(TemplateHandle)
 
+const LoopMarker = "\t\t--@RUNLOOP@"
+const LoopStart, LoopEnd = string.find(Template, LoopMarker, 1, true)
+assert(LoopStart and LoopEnd, "template has no RUNLOOP marker")
 const MarkerStart, MarkerEnd = string.find(Template, Marker, 1, true)
 assert(MarkerStart and MarkerEnd, "template has no OPCODES marker")
+assert(LoopEnd < MarkerStart or LoopStart > MarkerEnd)
 
 const Header = "-- GENERATED by Tools/Generate/Cpu.luau from Tools/Generate/Cpu.luau.template. Do not edit.\n"
-const Output = table.concat({ string.sub(Template, 1, MarkerStart - 1), table.concat(Handlers, "\n"), string.sub(Template, MarkerEnd + 1) })
-const FirstLineEnd = string.find(Output, "\n", 1, true) :: number
+
+const function Assemble(Loop: string): string
+	const WithLoop = string.sub(Template, 1, LoopStart - 1) .. Loop .. string.sub(Template, LoopEnd + 1)
+	const OpcodesStart, OpcodesEnd = string.find(WithLoop, Marker, 1, true)
+	assert(OpcodesStart and OpcodesEnd)
+	const Output = table.concat({ string.sub(WithLoop, 1, OpcodesStart - 1), table.concat(Handlers, "\n"), string.sub(WithLoop, OpcodesEnd + 1) })
+	const FirstLineEnd = string.find(Output, "\n", 1, true) :: number
+	return table.concat({ string.sub(Output, 1, FirstLineEnd), Header, string.sub(Output, FirstLineEnd + 1) })
+end
+
+-- Drop the opcodes that matter least per character until the module fits
+const Items = table.clone(InlineItems)
+const Cost: { [number]: number } = {}
+for _, Item in Items do
+	Cost[Item.Opcode] = (OpcodeWeights[Item.Opcode] or 1) / #Item.Code
+end
+table.sort(Items, function(A, B)
+	return A.Opcode < B.Opcode
+end)
+local Output = Assemble(BuildLoop(Items))
+local Dropped = 0
+while #Output > MaxModuleLength do
+	local Worst = 1
+	for Index, Item in Items do
+		if Cost[Item.Opcode] < Cost[Items[Worst].Opcode] then
+			Worst = Index
+		end
+	end
+	table.remove(Items, Worst)
+	Dropped += 1
+	Output = Assemble(BuildLoop(Items))
+end
 
 const OutputHandle = Fs.open(OutputPath, "w")
-Fs.write(OutputHandle, table.concat({ string.sub(Output, 1, FirstLineEnd), Header, string.sub(Output, FirstLineEnd + 1) }))
+Fs.write(OutputHandle, Output)
 Fs.close(OutputHandle)
-print("Generated 256 opcode handlers")
+print(`Generated 256 opcode handlers, {#Items} inline ({Dropped} left out to fit), {#Output} characters`)

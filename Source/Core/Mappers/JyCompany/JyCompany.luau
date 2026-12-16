@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mappers 90, 209 and 211 (J.Y. Company ASIC), a port of MesenCE's JyCompany: PRG modes (8-32 KB banks,

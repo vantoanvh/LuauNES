@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 48 (Taito TC0690), a port of MesenCE's TaitoTc0690 on the MMC3 core: TC0190 banking with the

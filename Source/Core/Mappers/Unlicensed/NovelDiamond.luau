@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mappers 54 and 201 (Novel Diamond), a port of MesenCE's NovelDiamond: address bits 0-1 select the 32 KB

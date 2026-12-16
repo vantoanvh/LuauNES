@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	UNIF CC-21, a port of MesenCE's Cc21: fixed 32 KB PRG, the low address byte (or the value at $8000)

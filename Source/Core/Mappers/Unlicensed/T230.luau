@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	UNL-T-230 (mapper 529), a port of MesenCE's T230: VRC2/VRC4-like PRG (16 KB pairs written as one

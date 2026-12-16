@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 245, a port of MesenCE's MMC3_245: MMC3 whose CHR register 0 bit 1 selects the 512 KB PRG

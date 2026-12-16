@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	2A03 APU, a port of MesenCE's NesApu: channels are caught up lazily (Run) when a register is

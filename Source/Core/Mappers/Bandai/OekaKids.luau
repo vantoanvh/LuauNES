@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 96 (Bandai Oeka Kids), a port of MesenCE's OekaKids: 32 KB PRG banking, and the lower 4 KB CHR

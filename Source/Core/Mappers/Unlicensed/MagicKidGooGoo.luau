@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 190 (Magic Kid GooGoo), a port of MesenCE's MagicKidGooGoo: a 16 KB PRG bank at $8000 (from

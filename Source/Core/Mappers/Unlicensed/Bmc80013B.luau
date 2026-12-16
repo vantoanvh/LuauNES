@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 274 (80013-B multicart), a port of MesenCE's Bmc80013B: an inner bank/mirroring register and

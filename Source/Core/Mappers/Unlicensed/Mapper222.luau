@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 222, a port of MesenCE's Mapper222: VRC-like 8 KB PRG and 1 KB CHR registers, and an IRQ counter

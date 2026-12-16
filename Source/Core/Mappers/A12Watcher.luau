@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	A12 rise filter shared by the mappers that count PPU A12 rises, a port of MesenCE's A12Watcher: a rise

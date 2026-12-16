@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 168 (Racermate), a port of MesenCE's Racermate: 16 KB PRG bank at $8000 (fixed last bank at

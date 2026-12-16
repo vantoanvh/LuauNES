@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 287 (BMC-411120-C / K-3088), a port of MesenCE's MMC3_Bmc411120C: MMC3 multicart whose

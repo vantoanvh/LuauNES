@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 106 (Super Mario Bros. 3 bootleg), a port of MesenCE's Mapper106: eight 1 KB CHR banks, four

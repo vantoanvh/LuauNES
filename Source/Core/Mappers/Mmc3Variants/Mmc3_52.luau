@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 52, a port of MesenCE's MMC3_52: MMC3 multicart with a $6000-$7FFF outer register (writable

@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 250, a port of MesenCE's MMC3_250: MMC3 whose register and value come from the write address

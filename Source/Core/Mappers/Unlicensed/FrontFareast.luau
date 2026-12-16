@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mappers 6, 8 and 17 (Front Fareast / FFE copier modes), a port of MesenCE's FrontFareast: mirroring

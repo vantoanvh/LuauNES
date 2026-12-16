@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 12, a port of MesenCE's MMC3_12: MMC3 (revision A IRQs) with a $4020-$5FFF register adding

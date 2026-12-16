@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 366 (BMC-GN-45), a port of MesenCE's BmcGn45: MMC3 multicart whose block is set by the

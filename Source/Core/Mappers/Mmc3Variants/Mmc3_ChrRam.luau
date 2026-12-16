@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	MesenCE's MMC3_ChrRam(firstRamBank, lastRamBank, chrRamSize): MMC3 whose CHR pages FirstRamBank to

@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 208, a port of MesenCE's MMC3_208: MMC3 IRQ/CHR with a 32 KB PRG register at $4800-$4FFF and

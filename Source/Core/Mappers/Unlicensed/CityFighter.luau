@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 266 (City Fighter IV), a port of MesenCE's CityFighter: 32 KB PRG with an optional 8 KB bank

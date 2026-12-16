@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 260 (BMC-HPxx), a port of MesenCE's BmcHpxx: MMC3 multicart with outer registers at $5000-$5FFF

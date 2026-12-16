@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	CRC-32 (IEEE 802.3, reflected, polynomial 0xEDB88320) over a buffer range.

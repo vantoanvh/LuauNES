@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 3 (CNROM): fixed 32 KB PRG, 8 KB switchable CHR.

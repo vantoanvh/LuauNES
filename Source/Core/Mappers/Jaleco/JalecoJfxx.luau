@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Jaleco JF-05..JF-10 (mapper 87) and mapper 101, a port of MesenCE's JalecoJfxx: fixed 32 KB PRG, 8 KB

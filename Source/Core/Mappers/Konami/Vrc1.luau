@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mappers 75 and 151 (VRC1), a port of MesenCE's VRC1: three 8 KB switchable PRG banks, two 4 KB CHR

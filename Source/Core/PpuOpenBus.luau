@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	The PPU's I/O data latch: register accesses drive all or some of its bits, and the bits nothing drove for

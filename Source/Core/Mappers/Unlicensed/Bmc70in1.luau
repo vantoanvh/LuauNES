@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 236 (70-in-1 / 800-in-1 multicarts), a port of MesenCE's Bmc70in1: address-latched bank mode,

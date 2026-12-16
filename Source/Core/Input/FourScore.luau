@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	NES Four Score on port 1, a port of MesenCE's FourScore (a ControllerHub of 4 standard controllers):

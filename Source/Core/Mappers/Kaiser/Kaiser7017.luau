@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 303 (Kaiser KS7017), a port of MesenCE's Kaiser7017: address-latched 16 KB PRG bank applied by a

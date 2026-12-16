@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 180 (UNROM with a switchable upper bank), a port of MesenCE's UnRom_180: first 16 KB PRG bank

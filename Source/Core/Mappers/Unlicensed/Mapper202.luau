@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 202, a port of MesenCE's Mapper202: address bits 1-3 select the PRG and CHR banks; with bits 0

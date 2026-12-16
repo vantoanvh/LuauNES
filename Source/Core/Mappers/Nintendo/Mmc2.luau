@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 9 (MMC2), a port of MesenCE's MMC2: 8 KB switchable PRG, two 4 KB CHR halves each picking one

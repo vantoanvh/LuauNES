@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 325 (Mali Splash Bomb), a port of MesenCE's MMC3_MaliSB: MMC3 with swapped PRG/CHR page bits

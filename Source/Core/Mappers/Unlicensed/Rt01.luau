@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	RT-01 (mapper 328), a port of MesenCE's Rt01: fixed banks; reads of $CE80-$CEFF and $FE80-$FEFF return

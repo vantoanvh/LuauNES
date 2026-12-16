@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	UNIF Ghostbusters63in1, a port of MesenCE's Ghostbusters63in1: two registers selecting the PRG chip,

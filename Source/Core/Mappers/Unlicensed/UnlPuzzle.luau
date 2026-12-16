@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	UNIF PUZZLE, a port of MesenCE's UnlPuzzle: a register at $4100-$FFFF selects the 32 KB PRG bank (bit 3)

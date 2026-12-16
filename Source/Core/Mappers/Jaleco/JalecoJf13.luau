@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 86 (Jaleco JF-13), a port of MesenCE's JalecoJf13: 32 KB PRG and 8 KB CHR banks from a register

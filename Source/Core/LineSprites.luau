@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	The sprites on each visible line (the first 8, as OAM offsets in OAM order), listed when a line asks after

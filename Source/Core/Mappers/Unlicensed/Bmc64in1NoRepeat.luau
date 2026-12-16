@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 314 (64-in-1 No Repeat multicart), a port of MesenCE's Bmc64in1NoRepeat: registers at

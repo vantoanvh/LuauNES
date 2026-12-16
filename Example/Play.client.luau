@@ -6,6 +6,7 @@
 	Attributes
 		WaveformAsset  string   the uploaded Build/NesWaveforms.wav, for sound in a published game
 		LoopsOnly      boolean  plays that file in Studio too, instead of the exact sound
+		Parallel       boolean  false runs the frames on the main thread; by default they run in a parallel phase
 ]]
 
 const Players = game:GetService("Players")
@@ -70,4 +71,5 @@ end
 
 const WaveformAsset = script:GetAttribute("WaveformAsset") :: string?
 const LoopsOnly = script:GetAttribute("LoopsOnly") :: boolean?
-NewPlayer(Console, Screen, NewAudio(Console, SoundService, WaveformAsset, LoopsOnly)).Start()
+const Parallel = script:GetAttribute("Parallel") ~= false
+NewPlayer(Console, Screen, NewAudio(Console, SoundService, WaveformAsset, LoopsOnly), { Parallel = Parallel }).Start()

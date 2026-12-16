@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 300 (190-in-1 multicart), a port of MesenCE's Bmc190in1: one register selecting the same

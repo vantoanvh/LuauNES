@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 205, a port of MesenCE's MMC3_205: MMC3 multicart with a $6000-$7FFF block register (4 blocks of

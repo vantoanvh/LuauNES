@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 53 (Supervision 16-in-1), a port of MesenCE's Supervision: an outer bank register at $6000-$7FFF

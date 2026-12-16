@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 284 (UNL-DripGame), a port of MesenCE's UnlDripGame: 16 KB PRG and 2 KB CHR banking, a CPU-cycle

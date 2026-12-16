@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 329 (UNL-EDU2000), a port of MesenCE's Edu2000: one register selecting the 32 KB PRG bank and

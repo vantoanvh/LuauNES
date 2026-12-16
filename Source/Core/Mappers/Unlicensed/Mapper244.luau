@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 244, a port of MesenCE's Mapper244: writes select the 32 KB PRG bank or the 8 KB CHR bank

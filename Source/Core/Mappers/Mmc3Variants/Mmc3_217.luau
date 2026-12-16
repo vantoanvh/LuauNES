@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 217, a port of MesenCE's MMC3_217: MMC3 with outer PRG/CHR banks at $5001, a 32 KB PRG override

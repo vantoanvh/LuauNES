@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 348 (BMC-830118C), a port of MesenCE's Bmc830118C: MMC3 multicart with a $6800-$68FF outer

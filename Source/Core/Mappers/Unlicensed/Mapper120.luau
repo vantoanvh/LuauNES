@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 120, a port of MesenCE's Mapper120: fixed 32 KB PRG at $8000 (pages 8-11) and an 8 KB PRG ROM

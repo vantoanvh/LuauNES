@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 38 (PCI556), a port of MesenCE's UnlPci556: a register at $7000-$7FFF selects the 32 KB PRG bank

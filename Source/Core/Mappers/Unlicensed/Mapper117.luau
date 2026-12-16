@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 117, a port of MesenCE's Mapper117: 8 KB PRG and 1 KB CHR banks, and an IRQ counter that

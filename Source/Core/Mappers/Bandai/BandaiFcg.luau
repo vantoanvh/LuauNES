@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mappers 16, 153, 157 and 159 (Bandai FCG-1/2 and LZ93D50), a port of MesenCE's BandaiFcg: 16 KB PRG

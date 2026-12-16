@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 156 (Daou Infosys), a port of MesenCE's DaouInfosys: eight 1 KB CHR banks with separate

@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Software-controlled sound generator (YM2149 style: three square channels, noise, envelope) of the YMF288,

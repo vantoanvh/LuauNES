@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Collects channel level changes the way MesenCE's NesSoundMixer does (deltas summed per channel per

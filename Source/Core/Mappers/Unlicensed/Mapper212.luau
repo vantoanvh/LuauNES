@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 212, a port of MesenCE's Mapper212: address-latched PRG (16 KB or 32 KB) and CHR banks; reads of

@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 116 (Huang-1/SOMARI-P), a port of MesenCE's Mapper116: a mode register at $4100 (address bit 8

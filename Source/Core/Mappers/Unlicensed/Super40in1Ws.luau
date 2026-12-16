@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Super 40-in-1 (mapper 332), a port of MesenCE's Super40in1Ws: registers at $6000-$6FFF select the PRG

@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 13 (CPROM), a port of MesenCE's CpRom: fixed 32 KB PRG, 16 KB CHR RAM with the upper 4 KB

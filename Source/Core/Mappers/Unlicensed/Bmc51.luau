@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 51 (11-in-1 Ball Games), a port of MesenCE's Bmc51: outer bank and mode registers selecting

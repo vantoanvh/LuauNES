@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 177 (Henggedianzi), a port of MesenCE's Henggedianzi177: one register selecting the 32 KB PRG

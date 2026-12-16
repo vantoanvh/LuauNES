@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 7 (AxROM): 32 KB switchable PRG and one-screen mirroring select.

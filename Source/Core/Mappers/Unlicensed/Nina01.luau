@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	NINA-001 (mapper 34 with CHR ROM), a port of MesenCE's Nina01: registers at $7FFD-$7FFF select the 32 KB

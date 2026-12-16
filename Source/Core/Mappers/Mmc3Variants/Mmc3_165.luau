@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 165, a port of MesenCE's MMC3_165: MMC3 PRG with 4 KB CHR banks chosen by MMC2-style latches

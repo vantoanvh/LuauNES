@@ -1,4 +1,5 @@
 --!optimize 2
+--!nocheck
 
 --[[
 	2A03 CPU core, a port of MesenCE's NesCpu: cycle-accurate memory access timing, OAM/DMC DMA
@@ -897,7 +898,11 @@ const function NewCpu(Env: Environment): Cpu
 		end
 	end
 
-	-- Executes instructions until StopFrame is called (the frame ended)
+	-- Executes instructions until StopFrame is called (the frame ended). The loop keeps the registers in locals
+	-- and runs the common instructions inline; any other instruction goes through its regular handler. It is the
+	-- one function of this module compiled to native code (@native instead of a --!native module, which runs it
+	-- slower: 40% in the Luau CLI), because native code keeps its locals in registers
+	@native
 	const function RunFrame()
 		FrameStopped = false
 
@@ -909,27 +914,7 @@ const function NewCpu(Env: Environment): Cpu
 			return
 		end
 
-		while not FrameStopped do
-			const Cycle = CycleCount + 1
-			const Base = PrgDirect[PC // 0x100]
-			local Opcode: number
-
-			if Cycle < SlowCycle and Base >= 0 then
-				Opcode = buffer.readu8(CartMemory, Base + PC % 0x100)
-				CycleCount = Cycle
-				ExternalOpenBus = Opcode
-				InternalOpenBus = Opcode
-			else
-				Opcode = SlowRead(PC, true)
-			end
-
-			PC = (PC + 1) % 0x10000
-			Dispatch[Opcode]()
-
-			if PrevRunIrq or PrevNeedNmi then
-				Interrupt()
-			end
-		end
+		--@RUNLOOP@
 	end
 
 	-- Region: "Ntsc" | "Pal" | "Dendy"

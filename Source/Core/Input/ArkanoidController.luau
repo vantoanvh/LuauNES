@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Arkanoid (Vaus) paddle, a port of MesenCE's ArkanoidController: an 8-bit position (clamped to $54-$F4)

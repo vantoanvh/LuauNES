@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	UNIF SSS-NROM-256 (FamicomBox menu board), a port of MesenCE's FamicomBox: NROM-256 with 8 KB of

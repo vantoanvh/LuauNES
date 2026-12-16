@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 105 (NES-EVENT, Nintendo World Championships 1990), a port of MesenCE's MMC1_105: MMC1 with

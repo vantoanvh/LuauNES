@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 44, a port of MesenCE's MMC3_44: MMC3 multicart whose $A001 writes select one of 7 blocks

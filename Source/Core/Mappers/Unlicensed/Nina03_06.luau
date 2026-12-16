@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	NINA-03/NINA-06 (mappers 79 and 146), a port of MesenCE's Nina03_06: a register at $4100-$5FFF (address

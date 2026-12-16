@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 214, a port of MesenCE's Mapper214: address bits 2-3 select a mirrored 16 KB PRG bank, bits 0-1

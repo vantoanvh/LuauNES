@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 57 (GK multicarts), a port of MesenCE's Mapper57: two registers ($8000 and $8800) select the PRG

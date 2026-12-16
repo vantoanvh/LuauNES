@@ -19,6 +19,11 @@ export type Audio = {
 	Output: AudioFader,
 	-- Plays the sound of the console's last frame; call once after every RunFrame
 	Play: () -> (),
+	-- Play in two halves, for a player that emulates in a parallel phase (Player's Parallel option).
+	-- Capture: the sound of the console's last frame; call after every RunFrame, even in a parallel phase.
+	Capture: () -> (),
+	-- Present: plays the captured sound; main thread only, once after the frames captured since the last Present
+	Present: () -> (),
 	-- How fast the console should run compared to real time to keep the sound from running dry
 	GetSpeed: () -> number,
 	Destroy: () -> (),
@@ -69,21 +74,35 @@ const function NewAudio(Console: Nes.Console, Parent: Instance, WaveformAsset: s
 
 	const Loops = if WaveformAsset then NewLoopAudio(Console, WaveformAsset, NewPlayer) else nil
 
-	const function Play()
-		if Stream and Stream.IsReady() then
+	-- Whether the frames being captured are streamed; Present decides for the next ones
+	local Streaming = false
+
+	const function Capture()
+		if Streaming and Stream then
+			Stream.Capture()
+		else
+			Console.DropAudio()
+		end
+	end
+
+	const function Present()
+		if Streaming and Stream then
 			if Loops then
 				Loops.Mute()
 			end
 
-			Stream.Play()
-			return
-		end
-
-		Console.DropAudio()
-
-		if Loops then
+			Stream.Flush()
+		elseif Loops then
 			Loops.Play()
 		end
+
+		Streaming = Stream ~= nil and Stream.IsReady()
+	end
+
+	const function Play()
+		Streaming = Stream ~= nil and Stream.IsReady()
+		Capture()
+		Present()
 	end
 
 	const function GetSpeed(): number
@@ -97,6 +116,8 @@ const function NewAudio(Console: Nes.Console, Parent: Instance, WaveformAsset: s
 	return {
 		Output = Output,
 		Play = Play,
+		Capture = Capture,
+		Present = Present,
 		GetSpeed = GetSpeed,
 		Destroy = Destroy,
 	}

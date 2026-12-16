@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 58 (GK-192 multicarts), a port of MesenCE's Mapper58: the address selects the PRG bank (16 KB

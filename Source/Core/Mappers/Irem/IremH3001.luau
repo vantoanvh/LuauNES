@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 65 (Irem H-3001), a port of MesenCE's IremH3001: three switchable 8 KB PRG banks, eight 1 KB

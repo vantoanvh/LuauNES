@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Famicom Disk System expansion audio, a port of MesenCE's FdsAudio, BaseFdsChannel and ModChannel: a

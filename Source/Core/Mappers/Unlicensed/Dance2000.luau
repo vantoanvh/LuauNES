@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 518 (Dance 2000), a port of MesenCE's Dance2000: PRG and mode registers at $5000/$5200, and a

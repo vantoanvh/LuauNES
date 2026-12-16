@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 234 (Maxi 15), a port of MesenCE's Mapper234: registers at $FF80-$FF9F (outer bank and mode,

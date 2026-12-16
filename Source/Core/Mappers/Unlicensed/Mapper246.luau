@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 246 (G0151-1), a port of MesenCE's Mapper246: registers at $6000-$67FF select four 8 KB PRG

@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	APU triangle channel, a port of MesenCE's TriangleChannel (with its ApuTimer).

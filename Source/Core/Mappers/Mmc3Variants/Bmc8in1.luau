@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 333 (8-in-1 / NEWSTAR-GRM070-8IN1), a port of MesenCE's Bmc8in1: MMC3 with an outer register at

@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Bit-exact port of blip_buf 1.1.0 (Shay Green) as built in MesenCE: band-limited step synthesis with

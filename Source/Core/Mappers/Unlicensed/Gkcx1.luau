@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 288 (GKCX1 multicart), a port of MesenCE's Gkcx1: 32 KB PRG and 8 KB CHR banks decoded from

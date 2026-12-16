@@ -1,5 +1,4 @@
 --!optimize 2
---!native
 
 --[[
 	Mapper 249, a port of MesenCE's MMC3_249: MMC3 whose PRG/CHR page bits are scrambled while $5000 bit 1
