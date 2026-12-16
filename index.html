@@ -337,7 +337,7 @@
 <body>
   <main class="panel">
     <h1 class="title">File to RBXMX</h1>
-    <p id="statusText" class="status">Choose a file or ZIP. Export creates ModuleScripts that return the original bytes as a string or buffer.</p>
+    <p id="statusText" class="status">Choose a file or ZIP. Export creates ModuleScripts that return { FileName, Data }, where Data is the original bytes.</p>
 
     <div class="controls">
       <input id="fileInput" class="file-input" type="file" />
@@ -377,7 +377,7 @@
         <span class="option-text">
           <span class="option-label">Buffer</span>
           <span class="option-meta">Format</span>
-          <span class="option-description">Returns a buffer directly instead of converting to string.</span>
+          <span class="option-description">Makes Data a buffer instead of a string. LuauNES 2 needs a buffer.</span>
         </span>
         <input id="returnBufferToggle" class="toggle-input" type="checkbox" checked />
         <span class="toggle-track" aria-hidden="true"></span>
@@ -414,7 +414,9 @@
     const ITEM_NAME_PREFIX = `]]></ProtectedString>\n\t\t\t<string name="Name">`;
     const ITEM_SUFFIX = `</string>\n\t\t</Properties>\n\t</Item>\n`;
     const ENCODING_SERVICE_SOURCE = `local EncodingService = game:GetService("EncodingService")\n`;
-    const RETURN_PREFIX = "return ";
+    const RETURN_PREFIX = "return {\n\tFileName = ";
+    const DATA_PREFIX = ",\n\tData = ";
+    const RETURN_SUFFIX = ",\n}\n";
     const BUFFER_TOSTRING_PREFIX = "buffer.tostring(";
     const BUFFER_FROMSTRING_PREFIX = "buffer.fromstring(";
     const BASE64_DECODE_PREFIX = "EncodingService:Base64Decode(";
@@ -634,7 +636,7 @@
       fileName.textContent = "Nothing loaded";
       fileName.title = "";
       fileSize.textContent = "1 GB max";
-      statusText.textContent = "Choose a file or ZIP. Export creates ModuleScripts that return the original bytes as a string or buffer.";
+      statusText.textContent = "Choose a file or ZIP. Export creates ModuleScripts that return { FileName, Data }, where Data is the original bytes.";
       exportMeta.textContent = "RBXMX";
       setReady(false);
     }
@@ -822,9 +824,10 @@
           throw new Error("ZIP entry size does not match its directory record.");
         }
 
-        const baseName = getBaseName(getLeafName(zipName));
+        const leafName = getLeafName(zipName);
         entries.push({
-          name: makeUniqueName(baseName || "ModuleScript", nameCounts),
+          name: makeUniqueName(getBaseName(leafName) || "ModuleScript", nameCounts),
+          fileName: leafName,
           bytes: fileBytes,
           zstdBytes: null,
           zstdPromise: null,
@@ -884,37 +887,12 @@
         return null;
       }
 
-      if (!zstdToggle.checked && !base64Toggle.checked) {
-        let size = getUtf8Size(RETURN_PREFIX) + getLiteralSize(payloadBytes.length);
-        if (returnBufferToggle.checked) {
-          size += getUtf8Size(BUFFER_FROMSTRING_PREFIX) + 1;
-        }
-        return size;
-      }
-
       const payloadLiteralSize = base64Toggle.checked
         ? getAsciiLiteralSize(payloadBytes.length)
         : getLiteralSize(payloadBytes.length);
+      const wrapper = getSourceWrapper(entry);
 
-      let size = getUtf8Size(ENCODING_SERVICE_SOURCE)
-        + getUtf8Size(RETURN_PREFIX)
-        + getUtf8Size(BUFFER_FROMSTRING_PREFIX)
-        + payloadLiteralSize
-        + 1;
-
-      if (base64Toggle.checked) {
-        size += getUtf8Size(BASE64_DECODE_PREFIX) + 1;
-      }
-
-      if (zstdToggle.checked) {
-        size += getUtf8Size(ZSTD_DECODE_PREFIX) + getUtf8Size(ZSTD_DECODE_SUFFIX);
-      }
-
-      if (!returnBufferToggle.checked) {
-        size += getUtf8Size(BUFFER_TOSTRING_PREFIX) + 1;
-      }
-
-      return size;
+      return getUtf8Size(wrapper.prefix) + payloadLiteralSize + getUtf8Size(wrapper.suffix);
     }
 
     function getRbxmxSize(entries) {
@@ -1420,37 +1398,51 @@
       return payloadBytes;
     }
 
-    async function bytesToSourceText(payloadBytes) {
-      const payloadLiteralText = await getLiteralText(payloadBytes, base64Toggle.checked);
+    function luauString(text) {
+      const escaped = text
+        .replace(/["\\]/g, "\\$&")
+        .replace(/[\x00-\x1F\x7F]/g, (character) => `\\${String(character.charCodeAt(0)).padStart(3, "0")}`);
+      return `"${escaped}"`;
+    }
 
-      if (!zstdToggle.checked && !base64Toggle.checked) {
-        const expression = returnBufferToggle.checked
-          ? BUFFER_FROMSTRING_PREFIX + payloadLiteralText + ")"
-          : payloadLiteralText;
-        return RETURN_PREFIX + expression;
+    // The module's source before and after the literal of its payload
+    function getSourceWrapper(entry) {
+      const isEncoded = zstdToggle.checked || base64Toggle.checked;
+      let prefix = "";
+      let suffix = "";
+
+      if (isEncoded || returnBufferToggle.checked) {
+        prefix = BUFFER_FROMSTRING_PREFIX;
+        suffix = ")";
       }
 
-      let expression = BUFFER_FROMSTRING_PREFIX + payloadLiteralText + ")";
-
       if (base64Toggle.checked) {
-        expression = BASE64_DECODE_PREFIX + expression + ")";
+        prefix = BASE64_DECODE_PREFIX + prefix;
+        suffix += ")";
       }
 
       if (zstdToggle.checked) {
-        expression = ZSTD_DECODE_PREFIX + expression + ZSTD_DECODE_SUFFIX;
+        prefix = ZSTD_DECODE_PREFIX + prefix;
+        suffix += ZSTD_DECODE_SUFFIX;
       }
 
-      if (!returnBufferToggle.checked) {
-        expression = BUFFER_TOSTRING_PREFIX + expression + ")";
+      if (isEncoded && !returnBufferToggle.checked) {
+        prefix = BUFFER_TOSTRING_PREFIX + prefix;
+        suffix += ")";
       }
 
-      return ENCODING_SERVICE_SOURCE + RETURN_PREFIX + expression;
+      return {
+        prefix: (isEncoded ? ENCODING_SERVICE_SOURCE : "") + RETURN_PREFIX + luauString(entry.fileName) + DATA_PREFIX + prefix,
+        suffix: suffix + RETURN_SUFFIX,
+      };
     }
 
     async function getEntrySourceText(entry) {
       const sourceKey = getTransformKey();
       if (entry.sourceText === null || entry.sourceKey !== sourceKey) {
-        entry.sourceText = await bytesToSourceText(await getEntryEncodedBytes(entry));
+        const payloadLiteralText = await getLiteralText(await getEntryEncodedBytes(entry), base64Toggle.checked);
+        const wrapper = getSourceWrapper(entry);
+        entry.sourceText = wrapper.prefix + payloadLiteralText + wrapper.suffix;
         entry.sourceKey = sourceKey;
       }
 
@@ -1587,6 +1579,7 @@
         } else {
           moduleEntries = [{
             name: baseName || "ModuleScript",
+            fileName: file.name,
             bytes,
             zstdBytes: null,
             zstdPromise: null,
