@@ -27,6 +27,11 @@ const MaxSpeedChange = 0.005
 export type StreamAudio = {
 	-- Whether the writer has offered buffer space yet
 	IsReady: () -> boolean,
+	-- Mixes the console's last frame into a queue; safe in a parallel phase (no instance is touched)
+	Capture: () -> (),
+	-- Writes the queued sound to the writer; main thread only
+	Flush: () -> (),
+	-- Capture, then Flush
 	Play: () -> (),
 	GetSpeed: () -> number,
 }
@@ -49,6 +54,10 @@ const function NewStreamAudio(Console: Nes.Console, Writer: AudioStreamWriter): 
 	const SilentBlocks = { Silence, Silence }
 	const Blocks = { Left, Right }
 	local BlockPosition = 0
+	-- Finished blocks waiting for Flush, as Left, Right pairs; spare blocks are reused (Write copies them)
+	const Queue: { buffer } = {}
+	const Spare: { buffer } = {}
+	local QueueCount = 0
 	-- The most free space seen: all of the writer's buffer
 	local Capacity = 0
 
@@ -67,7 +76,12 @@ const function NewStreamAudio(Console: Nes.Console, Writer: AudioStreamWriter): 
 		return Capacity > 0
 	end
 
-	const function Play()
+	const function TakeBlock(): buffer
+		return table.remove(Spare) or buffer.create(BlockFrames * SampleSize)
+	end
+
+	-- Mixes the console's last frame into the queue. Touches no Roblox instance, so it may run in a parallel phase.
+	const function Capture()
 		const Log, RecordCount = Console.TakeAudioLog()
 		const Samples, ByteCount = Mixer.Process(Log, RecordCount)
 		const EpsmSamples, EpsmCount = Console.TakeEpsmSamples()
@@ -77,12 +91,6 @@ const function NewStreamAudio(Console: Nes.Console, Writer: AudioStreamWriter): 
 
 		if const TakeTapeAudio = Console.TakeTapeAudio then
 			TapeSamples, TapeCount = TakeTapeAudio()
-		end
-
-		if GetBufferedFrames() < BlockFrames then
-			for _ = 1, TargetFrames // BlockFrames do
-				Writer:Write(SilentBlocks)
-			end
 		end
 
 		for Index = 0, SampleCount - 1 do
@@ -104,10 +112,44 @@ const function NewStreamAudio(Console: Nes.Console, Writer: AudioStreamWriter): 
 			BlockPosition += 1
 
 			if BlockPosition == BlockFrames then
-				Writer:Write(Blocks)
+				const QueuedLeft = TakeBlock()
+				const QueuedRight = TakeBlock()
+				buffer.copy(QueuedLeft, 0, Left, 0, BlockFrames * SampleSize)
+				buffer.copy(QueuedRight, 0, Right, 0, BlockFrames * SampleSize)
+				Queue[QueueCount + 1] = QueuedLeft
+				Queue[QueueCount + 2] = QueuedRight
+				QueueCount += 2
 				BlockPosition = 0
 			end
 		end
+	end
+
+	-- Writes the queued blocks to the writer; main thread only
+	const function Flush()
+		if GetBufferedFrames() < BlockFrames then
+			for _ = 1, TargetFrames // BlockFrames do
+				Writer:Write(SilentBlocks)
+			end
+		end
+
+		for Index = 1, QueueCount, 2 do
+			const QueuedLeft = Queue[Index]
+			const QueuedRight = Queue[Index + 1]
+			Blocks[1] = QueuedLeft
+			Blocks[2] = QueuedRight
+			Writer:Write(Blocks)
+			table.insert(Spare, QueuedLeft)
+			table.insert(Spare, QueuedRight)
+			Queue[Index] = nil
+			Queue[Index + 1] = nil
+		end
+
+		QueueCount = 0
+	end
+
+	const function Play()
+		Capture()
+		Flush()
 	end
 
 	const function GetSpeed(): number
@@ -118,6 +160,8 @@ const function NewStreamAudio(Console: Nes.Console, Writer: AudioStreamWriter): 
 
 	return {
 		IsReady = IsReady,
+		Capture = Capture,
+		Flush = Flush,
 		Play = Play,
 		GetSpeed = GetSpeed,
 	}

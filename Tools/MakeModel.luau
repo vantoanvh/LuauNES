@@ -3,7 +3,7 @@
 --[[
 	Builds the files that Roblox Studio opens, in Build:
 		Nes.rbxmx      the library (Source) as a folder named Nes, to insert into ReplicatedStorage
-		Example.rbxmx  the example (Example) as a folder named Example, to insert beside it
+		Example.rbxmx  the example (Example) as an Actor named Example, to insert beside it
 		Example.rbxlx  a place holding both
 
 	Files map to instances as in Studio's script sync: a folder with an init.luau is that ModuleScript with the
@@ -45,7 +45,7 @@ const function ScriptItem(ClassName: string, Name: string, Path: string, Childre
 	return `<Item class="{ClassName}"><Properties><string name="Name">{Name}</string>{RunContext}<ProtectedString name="Source"><![CDATA[{Source}]]></ProtectedString></Properties>{Children}</Item>\n`
 end
 
-const function FolderItem(Name: string, Path: string): string
+const function FolderItem(Name: string, Path: string, ClassName: string?): string
 	const Names: { string } = {}
 	local HasInit = false
 
@@ -74,7 +74,7 @@ const function FolderItem(Name: string, Path: string): string
 	if HasInit then
 		return ScriptItem("ModuleScript", Name, `{Path}/init.luau`, table.concat(Children))
 	end
-	return `<Item class="Folder"><Properties><string name="Name">{Name}</string></Properties>{table.concat(Children)}</Item>\n`
+	return `<Item class="{ClassName or "Folder"}"><Properties><string name="Name">{Name}</string></Properties>{table.concat(Children)}</Item>\n`
 end
 
 const function Document(Items: string): string
@@ -82,7 +82,8 @@ const function Document(Items: string): string
 end
 
 const Library = FolderItem("Nes", "Source")
-const Example = FolderItem("Example", "Example")
+-- An Actor, so that the player runs its frames in a parallel phase
+const Example = FolderItem("Example", "Example", "Actor")
 
 if not Fs.exists(OutputPath) then
 	Fs.mkdir(OutputPath)

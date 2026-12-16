@@ -1,6 +1,6 @@
 # LuauNES
 
-![Version](https://img.shields.io/badge/version-v2.0.0-blue?style=plastic)
+![Version](https://img.shields.io/badge/version-v2.1.0-blue?style=plastic)
 [![License](https://img.shields.io/badge/license-GPL--3.0-97ca00?style=plastic)](LICENSE)
 [![Release](https://img.shields.io/badge/release-latest-darkblue?style=plastic)](https://github.com/vantoanvh/LuauNES/releases/latest)
 [![Devforum](https://img.shields.io/badge/devforum-videos-cyan?style=plastic)](https://devforum.roblox.com/t/fastest-nes-emulator-in-roblox/4524040?u=vantoanvh_dev)
@@ -74,6 +74,17 @@ the release is the same as a place, ready to play with AccuracyCoin.
 
 **Published games** need the Mesh / Image API setting turned on, because the screen is an `EditableImage`. Only publish
 ROMs that you have the right to share.
+
+### Parallel Luau
+
+`NewPlayer` runs the frames in a parallel phase (`Heartbeat:ConnectParallel`) by default, which frees the main thread's
+script time for the rest of the game; `{ Parallel = false }` runs them on the main thread. The script that creates the
+console, the player and the controls should be a descendant of an `Actor`, because a console belongs to one Actor's Luau
+VM (outside an Actor the callback simply runs in the serial phase). The player only runs the frames and mixes their sound
+in the parallel phase; it switches back to the serial phase to write the screen and the sound (`Audio.Capture` and
+`Audio.Present` are the two halves of `Audio.Play`). One console is still one thread, so this moves the work off the main
+thread rather than splitting it. In the Example, the `Example` folder is an `Actor`; set the `Parallel` attribute of `Play`
+to false to run it on the main thread.
 
 ## Sound
 
