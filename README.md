@@ -12,7 +12,7 @@ A fast, accurate **NES** emulator for Roblox, written in Luau. Version 2 is a fu
   video and audio on every frame of 304 test runs (after adding four hardware effects to MesenCE that it lacks).
 - **Fast:** Kirby's Adventure emulates at about 740 FPS in Studio (Ryzen 9 8940HX).
 - **286 mappers**, plus UNIF boards, Famicom Disk System, VS. System, NSF music and StudyBox.
-- **All sound channels**, including the DMC and the expansion chips (see [Sound](#sound) for published games).
+- **All sound channels**, including the DMC and the expansion chips (these need a Studio flag, see [Sound](#sound)).
 - Controllers, Four Score, Zapper, Arkanoid paddle, battery saves and save states.
 
 > Version 2 has a new API and does not run scripts written for version 1, which stays available as
@@ -76,14 +76,34 @@ ROMs that you have the right to share.
 
 ## Sound
 
-Roblox only lets scripts stream sound in Studio for now (`AudioStreamWriter`), and there you hear the exact mix.
-Published games play looping waveforms that follow each channel instead. For that:
+There are two ways to play the sound, and `NewAudio` picks the right one by itself.
+
+### Exact sound, with the DMC (Studio only)
+
+This streams the exact mix through `AudioStreamWriter`, which only works in Studio, outside Team Create, with the flag
+**`FFlagEnableRealtimeScriptableAudio`** turned on:
+
+1. In Studio's version folder (the one with `RobloxStudioBeta.exe`, such as
+   `%LOCALAPPDATA%\Roblox\Versions\version-...`), create the folder `ClientSettings` with a file
+   `ClientAppSettings.json`:
+
+   ```json
+   {
+     "FFlagEnableRealtimeScriptableAudio": true
+   }
+   ```
+
+2. Restart Studio. An update installs Studio into a new version folder, so the file has to be added again.
+
+### Looping waveforms (published games, or Studio without the flag)
+
+Looping waveforms follow each sound channel. Without this file there is no sound at all where streaming does not work:
 
 1. Upload `NesWaveforms.wav` from the [latest release](https://github.com/vantoanvh/LuauNES/releases/latest) to Roblox.
 2. Pass its asset id: `NewAudio(Console, SoundService, "rbxassetid://...")`.
 
 The loops are an approximation. They leave out the DMC (sampled drums and voices) and the expansion chips other than
-the MMC5's, VRC6's and Sunsoft 5B's. To hear them in Studio, pass `true` as the fourth argument.
+the MMC5's, VRC6's and Sunsoft 5B's. To hear them in Studio with the flag on, pass `true` as the fourth argument.
 
 ## API
 
