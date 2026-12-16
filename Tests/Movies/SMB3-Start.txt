@@ -1,0 +1,12 @@
+# Title screen, start a 1-player game, walk right and jump
+rom Roms/SMB3.nes
+rows 1800
+300 p1 S
+306 p1 .
+600 p1 S
+606 p1 .
+900 p1 R
+1000 p1 AR
+1030 p1 R
+1200 p1 BR
+1500 p1 .

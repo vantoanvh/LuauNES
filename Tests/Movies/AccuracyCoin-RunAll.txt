@@ -1,0 +1,5 @@
+# Press Start on the main menu to run every test
+rom Roms/AccuracyCoin.nes
+rows 7000
+120 p1 S
+126 p1 .

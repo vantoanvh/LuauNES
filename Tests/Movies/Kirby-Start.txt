@@ -1,0 +1,20 @@
+# Kirby's Adventure: skip the intro, start a new game, walk right, jump and inhale
+rom Roms/KirbyAdventure.nes
+rows 3600
+200 p1 S
+206 p1 .
+400 p1 S
+406 p1 .
+600 p1 S
+606 p1 .
+800 p1 A
+806 p1 .
+1000 p1 S
+1006 p1 .
+1300 p1 R
+1700 p1 AR
+1730 p1 R
+2000 p1 BR
+2100 p1 R
+2600 p1 L
+3000 p1 .

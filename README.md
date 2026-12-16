@@ -1,235 +1,143 @@
-# LuauNES, The fastest NES emulator in Roblox.
+# LuauNES
 
-![Ver](https://img.shields.io/badge/version-v1.6.0-blue?style=plastic)
-[![License](https://img.shields.io/badge/license-MIT-97ca00?style=plastic)](https://github.com/vantoanvh/LuauNES/blob/main/LICENSE)
+![Version](https://img.shields.io/badge/version-v2.0.0-blue?style=plastic)
+[![License](https://img.shields.io/badge/license-GPL--3.0-97ca00?style=plastic)](LICENSE)
 [![Release](https://img.shields.io/badge/release-latest-darkblue?style=plastic)](https://github.com/vantoanvh/LuauNES/releases/latest)
 [![Devforum](https://img.shields.io/badge/devforum-videos-cyan?style=plastic)](https://devforum.roblox.com/t/fastest-nes-emulator-in-roblox/4524040?u=vantoanvh_dev)
 
-**NES** emulator ported to roblox luau inspired/based on **[Mesen2](https://github.com/SourMesen/Mesen2/tree/master)**<br><br>
-This is very performant and able to run **Kirby Adventure** with ~150 FPS ( 13th Gen Intel® Core™ i7-13620H )<br>
-also **Donkey Kong Classics** with ~220 FPS.
-<br><br>
-But for low-end devices, it still runs pretty smoothly. ( ~30-70 FPS )
-<br>
+A fast, accurate **NES** emulator for Roblox, written in Luau. Version 2 is a full rewrite: a port of
+**[MesenCE](https://github.com/nesdev-org/MesenCE)**, checked against it frame by frame.
 
-Moreover, you should upload your audio files as your own <br>
-The audio files you can download in the [Sounds](https://github.com/vantoanvh/LuauNES/tree/main/Sounds) folder<br>
+- **Accurate:** passes all 147 [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) tests, and matches MesenCE's
+  video and audio on every frame of 304 test runs (after adding four hardware effects to MesenCE that it lacks).
+- **Fast:** Kirby's Adventure emulates at about 740 FPS in Studio (Ryzen 9 8940HX).
+- **286 mappers**, plus UNIF boards, Famicom Disk System, VS. System, NSF music and StudyBox.
+- **All sound channels**, including the DMC and the expansion chips (see [Sound](#sound) for published games).
+- Controllers, Four Score, Zapper, Arkanoid paddle, battery saves and save states.
 
-> <h3>Disclaimer</h3> Your device should have native code generation to make this run effectively.<br>This uses <strong>EditableImage</strong> so you need ID verification for this.
+> Version 2 has a new API and does not run scripts written for version 1, which stays available as
+> [v1.6.0](https://github.com/vantoanvh/LuauNES/releases/tag/v1.6.0).
 
-## Features
+## Setup
 
-- 2-player support.
-- zapper support ( or mouse ).
-- Full noise sequences, pulses (with extra ones), triangles for sounds.
-- PPU dot-based
-- Almost cycle-accurate CPU
-- No DMC channels (sorry!)
-
-<details>
-  <summary>Supported Mappers (59)</summary>
-	
-### Nintendo
-
-- `0` - NROM
-- `1` - MMC1 / SxROM
-- `2` - UxROM (UNROM/UOROM)
-- `3` - CNROM
-- `4` - MMC3 / TxROM
-- `5` - MMC5 / ExROM
-- `7` - AxROM / AOROM
-- `9` - MMC2 / PxROM
-- `10` - MMC4 / FxROM
-- `13` - CPROM
-- `37` - MMC3 multicart variant
-- `47` - MMC3 multicart variant
-- `66` - GxROM
-- `94` - UN1ROM
-- `105` - NES-EVENT (MMC1)
-- `118` - TxSROM (TKSROM/TLSROM)
-- `155` - MMC1A variant
-- `180` - UxROM (inverted)
-- `185` - CNROM security / CHR-disable variant
-
-### Namco
-
-- `19` - Namco 163 family
-- `76` - NAMCOT-3446
-- `88` - Namco 108 variant
-- `95` - NAMCOT-3425
-- `154` - NAMCOT-3453
-- `206` - Namco 108 / Namco 118 / MIMIC-1 / DxROM
-- `210` - Namco 175 / Namco 340
-
-### Konami
-
-- `21` - VRC2 / VRC4 family
-- `22` - VRC2 / VRC4 family
-- `23` - VRC2 / VRC4 family
-- `24` - VRC6
-- `25` - VRC2 / VRC4 family
-- `26` - VRC6
-- `27` - VRC2 / VRC4 family
-- `73` - VRC3
-- `75` - VRC1
-- `85` - VRC7
-
-### Sunsoft
-
-- `67` - Sunsoft-3
-- `68` - Sunsoft-4
-- `69` - FME-7
-- `89` - Sunsoft-2 on Sunsoft-3 board
-- `93` - Sunsoft-2 on Sunsoft-3R board
-- `184` - Sunsoft-1
-
-### Homebrew
-
-- `30` - UNROM 512
-
-### Unlicensed
-
-- `11` - Color Dreams
-- `71` - Camerica / Codemasters
-- `79` - NINA-03 / NINA-06
-- `116` - Huang / Gouder SOMARI-P
-- `163` - Nanjing FC-001
-</details>
-
-## Code usage
-
-You can download the **ROMs** in the internet and convert it into **rbxmx** using [my website](https://vantoanvh.github.io/LuauNES/)!
-or testing pregenerated roms in [test](https://github.com/vantoanvh/LuauNES/tree/main/test)
+1. Insert `NES.rbxm` from the [latest release](https://github.com/vantoanvh/LuauNES/releases/latest) into
+   `ReplicatedStorage`.
+2. Turn your ROM into a ModuleScript with the [converter](https://vantoanvh.github.io/LuauNES/) (keep **Buffer** turned
+   on), and insert it as `ReplicatedStorage.Rom`.
+3. Run the emulator from a client script:
 
 ```luau
---!native
---!optimize 2
---!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
 
-local UserInputService = game:GetService'UserInputService'
-local AssetService = game:GetService'AssetService'
-local RunService = game:GetService'RunService'
-local GuiService = game:GetService'GuiService'
+local Nes = require(ReplicatedStorage.Nes.Core)
+local NewScreen = require(ReplicatedStorage.Nes.Roblox.Screen)
+local NewAudio = require(ReplicatedStorage.Nes.Roblox.Audio)
+local NewPlayer = require(ReplicatedStorage.Nes.Roblox.Player)
 
--- Import the LuauNES module.
-local LuauNES = require'@game/ReplicatedStorage/Shared/LuauNES'
-local Rom = require'@game/ReplicatedStorage/Roms/DonkeyKong' -- Import your rom too
+local Console = Nes.New(require(ReplicatedStorage.Rom), { FileName = "Game.nes" })
 
--- UI element that displays the NES output.
-local Display = script.Parent.Display
+local Screen = NewScreen()
+script.Parent.Display.ImageContent = Screen.Content -- an ImageLabel
 
--- Size is defined by the emulator (typically 256x240 for NES).
-local Screen = AssetService:CreateEditableImage{ Size = LuauNES.size }
-Display.ImageContent = Content.fromObject(Screen)
-
--- Cache the WritePixelsBuffer function for faster repeated calls.
-local WritePixels = Screen.WritePixelsBuffer
-
--- Load the NES ROM into the emulator.
-LuauNES.load(Rom)
-
--- Key mapping for player 1.
-local keyMapP1 = {
-	-- Face buttons
-	[Enum.KeyCode.X] = LuauNES.Buttons.A,
-	[Enum.KeyCode.Z] = LuauNES.Buttons.B,
-	
-	-- System buttons
-	[Enum.KeyCode.LeftShift] = LuauNES.Buttons.Select,
-	[Enum.KeyCode.Return] = LuauNES.Buttons.Start,
-	
-	-- Directional pad
-	[Enum.KeyCode.Up] = LuauNES.Buttons.Up,
-	[Enum.KeyCode.Down] = LuauNES.Buttons.Down,
-	[Enum.KeyCode.Left] = LuauNES.Buttons.Left,
-	[Enum.KeyCode.Right] = LuauNES.Buttons.Right,
+-- Controller bits
+local Buttons = {
+	[Enum.KeyCode.X] = 0x01, -- A
+	[Enum.KeyCode.Z] = 0x02, -- B
+	[Enum.KeyCode.RightShift] = 0x04, -- Select
+	[Enum.KeyCode.Return] = 0x08, -- Start
+	[Enum.KeyCode.Up] = 0x10,
+	[Enum.KeyCode.Down] = 0x20,
+	[Enum.KeyCode.Left] = 0x40,
+	[Enum.KeyCode.Right] = 0x80,
 }
 
--- Key mapping for player 2.
-local keyMapP2 = {
-	-- Face buttons
-	[Enum.KeyCode.J] = LuauNES.Buttons.A,
-	[Enum.KeyCode.K] = LuauNES.Buttons.B,
-	
-	-- System buttons
-	[Enum.KeyCode.RightShift] = LuauNES.Buttons.Select,
-	[Enum.KeyCode.RightControl] = LuauNES.Buttons.Start,
-	
-	-- Directional pad
-	[Enum.KeyCode.W] = LuauNES.Buttons.Up,
-	[Enum.KeyCode.S] = LuauNES.Buttons.Down,
-	[Enum.KeyCode.A] = LuauNES.Buttons.Left,
-	[Enum.KeyCode.D] = LuauNES.Buttons.Right,
-}
+local function OnInput(Input: InputObject)
+	local Button = Buttons[Input.KeyCode]
 
-local function updateZapper()
-	local pos = UserInputService:GetMouseLocation()
-	
-	local guiSize = Display.AbsoluteSize
-	local guiPos = Display.AbsolutePosition + Vector2.new(0, GuiService.TopbarInset.Height)
-
-	local x = (pos.X - guiPos.X) / guiSize.X * 256
-	local y = (pos.Y - guiPos.Y) / guiSize.Y * 240
-	
-	LuauNES.point(x // 1, y // 1) -- Update zapper position
-end
-
--- Accumulator allows the emulator to step multiple frames if Roblox lags.
-local accumulator = 0
-
--- This is used as the main emulator update loop.
-local function onRendered(dt: number)
-	-- NES runs at ~60.0988 FPS, so we need to accumulate it.
-	accumulator += dt
-	
-	while accumulator >= 0.01663926733 do
-		-- Render a frame from the emulator.
-		local frame = LuauNES.render()
-
-		-- If a frame was produced, write it into the EditableImage.
-		if frame then
-			WritePixels(Screen, Vector2.zero, LuauNES.size, frame)
-		end
-
-		-- Remove the processed frame time from the accumulator.
-		accumulator -= 0.01663926733
+	if Button then
+		-- Port 0 is player 1, port 1 is player 2
+		Console.SetButton(0, Button, Input.UserInputState == Enum.UserInputState.Begin)
 	end
 end
 
--- Handles press events.
-local function Pressed(input: InputObject)
-	-- Check if the key pressed by player 1
-	local btn = keyMapP1[input.KeyCode]
-	if btn then LuauNES.press(btn, 1) end
+UserInputService.InputBegan:Connect(OnInput)
+UserInputService.InputEnded:Connect(OnInput)
 
-	-- Check if the key pressed by player 2
-	local btn = keyMapP2[input.KeyCode]
-	if btn then LuauNES.press(btn, 2) end
-	
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		LuauNES.trigger() -- Triggered zapper
-	end
-end
-
--- Handles release events.
-local function Released(input: InputObject)
-	-- Check if the key released by player 1
-	local btn = keyMapP1[input.KeyCode]
-	if btn then LuauNES.release(btn, 1) end
-	
-	-- Check if the key released by player 2
-	local btn = keyMapP2[input.KeyCode]
-	if btn then LuauNES.release(btn, 2) end
-end
-
--- Connect events to the handler.
-UserInputService.InputBegan:Connect(Pressed)
-UserInputService.InputEnded:Connect(Released)
-
--- PostSimulation runs once per simulation step,
--- so the emulator work is done before PreRender
--- and does not block rendering as much.
--- it's a good practice to do this way
-RunService.PostSimulation:Connect(onRendered)
-RunService.PreRender:Connect(updateZapper)
+NewPlayer(Console, Screen, NewAudio(Console, SoundService)).Start()
 ```
+
+The [Example](Example) folder is a complete player with keyboard, gamepad, touch and Zapper controls. `Example.rbxl` in
+the release is the same as a place, ready to play with AccuracyCoin.
+
+**Published games** need the Mesh / Image API setting turned on, because the screen is an `EditableImage`. Only publish
+ROMs that you have the right to share.
+
+## Sound
+
+Roblox only lets scripts stream sound in Studio for now (`AudioStreamWriter`), and there you hear the exact mix.
+Published games play looping waveforms that follow each channel instead. For that:
+
+1. Upload `NesWaveforms.wav` from the [latest release](https://github.com/vantoanvh/LuauNES/releases/latest) to Roblox.
+2. Pass its asset id: `NewAudio(Console, SoundService, "rbxassetid://...")`.
+
+The loops are an approximation. They leave out the DMC (sampled drums and voices) and the expansion chips other than
+the MMC5's, VRC6's and Sunsoft 5B's. To hear them in Studio, pass `true` as the fourth argument.
+
+## API
+
+`Nes.New(Rom, Options)` takes the ROM file as a `buffer` and powers the console on. Every option can be left out.
+
+| Option | Meaning |
+|---|---|
+| `FileName` | The ROM's file name; helps to detect the region |
+| `Region` | `"Ntsc"`, `"Pal"` or `"Dendy"`; detected by default |
+| `Ports` | Devices on ports 1 and 2, such as `{ "Controller", "Zapper" }` |
+| `Battery` | Save data from `GetBattery` |
+| `FdsBios` | `disksys.rom`, for disk games |
+
+| Console function | Meaning |
+|---|---|
+| `RunFrame(Draw?)` | Emulates one frame; `false` skips drawing it |
+| `GetScreenBuffer()` | The 256x240 RGBA frame |
+| `SetButton(Port, Mask, Pressed)` | Presses or releases controller buttons |
+| `SetZapper(Port, X, Y, Trigger)` | Aims the Zapper; `nil` aims off screen |
+| `Reset()`, `PowerCycle()` | Happen before the next frame |
+| `GetBattery()` | The battery-backed memory to store, or `nil` |
+| `SaveState()`, `LoadState(State)` | Save states, as buffers |
+
+Every option and function is documented in [Console.luau](Source/Core/Console.luau). `Player` is optional: a script can
+call `RunFrame` itself, but must then take or drop the sound every frame (`Audio.Play` or `Console.DropAudio`).
+
+<details>
+<summary>Supported mappers (286)</summary>
+
+0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 101, 103, 104, 105, 106, 107, 108, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 123, 125, 126, 132, 133, 134, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 162, 163, 164, 165, 166, 167, 168, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 182, 183, 184, 185, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 221, 222, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 238, 240, 241, 242, 243, 244, 245, 246, 249, 250, 252, 253, 254, 255, 258, 259, 260, 261, 262, 263, 264, 265, 266, 268, 274, 283, 284, 285, 286, 287, 288, 289, 290, 292, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 309, 312, 313, 314, 319, 320, 323, 324, 325, 328, 329, 331, 332, 333, 336, 346, 348, 349, 366, 487, 513, 518, 519, 521, 522, 529, 530, 552, 682
+</details>
+
+## Building
+
+The tools run with [lute](https://github.com/luau-lang/lute) from the repository root.
+
+| Command | Result |
+|---|---|
+| `lute run Tools/BakeRom.luau <rom>` | Puts a ROM into the example (not committed) |
+| `lute run Tools/MakeModel.luau` | `Build/Nes.rbxmx`, `Build/Example.rbxmx` and the place `Build/Example.rbxlx` |
+| `lute run Tools/MakeWaveforms.luau` | `Build/NesWaveforms.wav` |
+| `lute run Tools/Verify.luau` | Compares every test run with MesenCE's recorded hashes |
+
+`Verify` needs the test ROMs, which are not in this repository: [Cases.luau](Tests/Cases.luau) lists them, and they go
+into `Roms`. `Oracle` holds the host and patch that record MesenCE's hashes.
+
+## Credits and license
+
+LuauNES is licensed under the [GPL-3.0](LICENSE), because it is a port of MesenCE. A game that includes it has to follow
+that license too.
+
+- [MesenCE](https://github.com/nesdev-org/MesenCE) and [Mesen](https://github.com/SourMesen/Mesen2) by Sour and
+  contributors
+- [TriCNES](https://github.com/100thCoin/TriCNES) and AccuracyCoin by Chris Siebert (100th_Coin), for hardware
+  behavior beyond MesenCE
+- blip_buf by Shay Green, emu2413 by Mitsutaka Okazaki and ymfm by Aaron Giles; see
+  [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)

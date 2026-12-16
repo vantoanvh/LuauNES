@@ -1,0 +1,3621 @@
+--- a/Core/NES/NesSoundMixer.cpp
++++ b/Core/NES/NesSoundMixer.cpp
+@@ -1,223 +1,237 @@
+-#include "pch.h"
+-#include "NES/NesSoundMixer.h"
+-#include "NES/NesConsole.h"
+-#include "NES/NesConstants.h"
+-#include "NES/NesTypes.h"
+-#include "Shared/Emulator.h"
+-#include "Shared/SettingTypes.h"
+-#include "Shared/Audio/SoundMixer.h"
+-#include "Shared/Utilities/AvMergeUtilities.h"
+-#include "Utilities/Serializer.h"
+-#include "Utilities/Audio/blip_buf.h"
+-
+-NesSoundMixer::NesSoundMixer(NesConsole* console)
+-{
+-	_clockRate = 0;
+-	_console = console;
+-	_mixer = console->GetEmulator()->GetSoundMixer();
+-	_outputBuffer = new int16_t[NesSoundMixer::MaxSamplesPerFrame];
+-	_blipBufLeft = blip_new(NesSoundMixer::MaxSamplesPerFrame);
+-	_blipBufRight = blip_new(NesSoundMixer::MaxSamplesPerFrame);
+-	_sampleRate = 96000;
+-}
+-
+-NesSoundMixer::~NesSoundMixer()
+-{
+-	delete[] _outputBuffer;
+-	_outputBuffer = nullptr;
+-
+-	blip_delete(_blipBufLeft);
+-	blip_delete(_blipBufRight);
+-}
+-
+-void NesSoundMixer::Serialize(Serializer& s)
+-{
+-	SV(_clockRate);
+-	SV(_sampleRate);
+-
+-	if(!s.IsSaving()) {
+-		Reset();
+-		UpdateRates(true);
+-	}
+-
+-	SVArray(_currentOutput, MaxChannelCount);
+-	SV(_previousOutputLeft);
+-	SV(_previousOutputRight);
+-}
+-
+-void NesSoundMixer::Reset()
+-{
+-	_sampleCount = 0;
+-
+-	_previousOutputLeft = 0;
+-	_previousOutputRight = 0;
+-	blip_clear(_blipBufLeft);
+-	blip_clear(_blipBufRight);
+-
+-	_timestamps.clear();
+-
+-	for(uint32_t i = 0; i < MaxChannelCount; i++) {
+-		_volumes[i] = 1.0;
+-		_panning[i] = 0;
+-	}
+-	memset(_channelOutput, 0, sizeof(_channelOutput));
+-	memset(_currentOutput, 0, sizeof(_currentOutput));
+-
+-	UpdateRates(true);
+-}
+-
+-void NesSoundMixer::PlayAudioBuffer(uint32_t time)
+-{
+-	EndFrame(time);
+-
+-	int16_t* out = _outputBuffer + (_sampleCount * 2);
+-	size_t sampleCount = blip_read_samples(_blipBufLeft, out, NesSoundMixer::MaxSamplesPerFrame, 1);
+-
+-	if(_hasPanning) {
+-		blip_read_samples(_blipBufRight, out + 1, NesSoundMixer::MaxSamplesPerFrame, 1);
+-	} else {
+-		//Copy left channel to right channel (optimization - when no panning is used)
+-		for(size_t i = 0; i < sampleCount * 2; i += 2) {
+-			out[i + 1] = out[i];
+-		}
+-	}
+-
+-	_sampleCount += sampleCount;
+-
+-	if(_console->GetVsMainConsole()) {
+-		//Keep samples in buffer if this is the VS dualsystem sub console - the main console will read them and play them
+-		return;
+-	}
+-
+-	NesConfig& cfg = _console->GetNesConfig();
+-	if(_console->GetVsSubConsole()) {
+-		ProcessVsDualSystemAudio();
+-	}
+-
+-	switch(cfg.StereoFilter) {
+-		case StereoFilterType::None: break;
+-		case StereoFilterType::Delay: _stereoDelay.ApplyFilter(_outputBuffer, _sampleCount, _sampleRate, cfg.StereoDelay); break;
+-		case StereoFilterType::Panning: _stereoPanning.ApplyFilter(_outputBuffer, _sampleCount, cfg.StereoPanningAngle); break;
+-		case StereoFilterType::CombFilter: _stereoCombFilter.ApplyFilter(_outputBuffer, _sampleCount, _sampleRate, cfg.StereoCombFilterDelay, cfg.StereoCombFilterStrength); break;
+-	}
+-
+-	_mixer->PlayAudioBuffer(_outputBuffer, (uint32_t)_sampleCount, 96000);
+-	_sampleCount = 0;
+-
+-	UpdateRates(false);
+-}
+-
+-void NesSoundMixer::ProcessVsDualSystemAudio()
+-{
+-	NesConfig& cfg = _console->GetNesConfig();
+-
+-	//If this is a VS dualsystem game
+-	if(cfg.VsDualAudioOutput == VsDualOutputOption::SubSystemOnly) {
+-		//Mute the main system's sound
+-		memset(_outputBuffer, 0, _sampleCount * sizeof(int16_t));
+-	}
+-
+-	NesSoundMixer* subMixer = _console->GetVsSubConsole()->GetSoundMixer();
+-	if(cfg.VsDualAudioOutput != VsDualOutputOption::MainSystemOnly) {
+-		AvMergeUtilities::MergeAudio(_outputBuffer, _sampleCount, subMixer->_outputBuffer, subMixer->_sampleCount);
+-	} else {
+-		subMixer->_sampleCount = 0;
+-	}
+-}
+-
+-void NesSoundMixer::SetRegion(ConsoleRegion region)
+-{
+-	UpdateRates(true);
+-}
+-
+-void NesSoundMixer::UpdateRates(bool forceUpdate)
+-{
+-	uint32_t clockRate = NesConstants::GetClockRate(_console->GetRegion());
+-	if(forceUpdate || _clockRate != clockRate) {
+-		_clockRate = clockRate;
+-
+-		blip_set_rates(_blipBufLeft, _clockRate, _sampleRate);
+-		blip_set_rates(_blipBufRight, _clockRate, _sampleRate);
+-	}
+-
+-	NesConfig& cfg = _console->GetNesConfig();
+-	bool hasPanning = false;
+-	for(uint32_t i = 0; i < MaxChannelCount; i++) {
+-		_volumes[i] = cfg.ChannelVolumes[i] / 100.0;
+-		_panning[i] = (cfg.ChannelPanning[i] + 100) / 100.0;
+-		if(_panning[i] != 1.0) {
+-			if(!_hasPanning) {
+-				blip_clear(_blipBufLeft);
+-				blip_clear(_blipBufRight);
+-			}
+-			hasPanning = true;
+-		}
+-	}
+-	_hasPanning = hasPanning;
+-}
+-
+-double NesSoundMixer::GetChannelOutput(AudioChannel channel, bool forRightChannel)
+-{
+-	if(forRightChannel) {
+-		return _currentOutput[(int)channel] * _volumes[(int)channel] * _panning[(int)channel];
+-	} else {
+-		return _currentOutput[(int)channel] * _volumes[(int)channel] * (2.0 - _panning[(int)channel]);
+-	}
+-}
+-
+-int16_t NesSoundMixer::GetOutputVolume(bool forRightChannel)
+-{
+-	double squareOutput = GetChannelOutput(AudioChannel::Square1, forRightChannel) + GetChannelOutput(AudioChannel::Square2, forRightChannel);
+-	double tndOutput = GetChannelOutput(AudioChannel::DMC, forRightChannel) + 2.7516713261 * GetChannelOutput(AudioChannel::Triangle, forRightChannel) + 1.8493587125 * GetChannelOutput(AudioChannel::Noise, forRightChannel);
+-
+-	uint16_t squareVolume = (uint16_t)((95.88 * 5000.0) / (8128.0 / squareOutput + 100.0));
+-	uint16_t tndVolume = (uint16_t)((159.79 * 5000.0) / (22638.0 / tndOutput + 100.0));
+-
+-	return (int16_t)(squareVolume + tndVolume +
+-		GetChannelOutput(AudioChannel::FDS, forRightChannel) * 20 +
+-		GetChannelOutput(AudioChannel::MMC5, forRightChannel) * 14 +
+-		GetChannelOutput(AudioChannel::Namco163, forRightChannel) * 20 +
+-		GetChannelOutput(AudioChannel::Sunsoft5B, forRightChannel) * 15 +
+-		GetChannelOutput(AudioChannel::VRC6, forRightChannel) * 5 +
+-		GetChannelOutput(AudioChannel::VRC7, forRightChannel));
+-}
+-void NesSoundMixer::AddDelta(AudioChannel channel, uint32_t time, int16_t delta)
+-{
+-	if(delta != 0) {
+-		_timestamps.push_back(time);
+-		_channelOutput[(int)channel][time] += delta;
+-	}
+-}
+-
+-void NesSoundMixer::EndFrame(uint32_t time)
+-{
+-	sort(_timestamps.begin(), _timestamps.end());
+-	_timestamps.erase(std::unique(_timestamps.begin(), _timestamps.end()), _timestamps.end());
+-
+-	for(size_t i = 0, len = _timestamps.size(); i < len; i++) {
+-		uint32_t stamp = _timestamps[i];
+-		for(uint32_t j = 0; j < MaxChannelCount; j++) {
+-			_currentOutput[j] += _channelOutput[j][stamp];
+-		}
+-
+-		int16_t currentOutput = GetOutputVolume(false) * 4;
+-		blip_add_delta(_blipBufLeft, stamp, (int)(currentOutput - _previousOutputLeft));
+-		_previousOutputLeft = currentOutput;
+-
+-		if(_hasPanning) {
+-			currentOutput = GetOutputVolume(true) * 4;
+-			blip_add_delta(_blipBufRight, stamp, (int)(currentOutput - _previousOutputRight));
+-			_previousOutputRight = currentOutput;
+-		}
+-	}
+-
+-	blip_end_frame(_blipBufLeft, time);
+-	if(_hasPanning) {
+-		blip_end_frame(_blipBufRight, time);
+-	}
+-
+-	//Reset everything
+-	_timestamps.clear();
+-	memset(_channelOutput, 0, sizeof(_channelOutput));
+-}
+-
++#include "pch.h"
++#include "NES/NesSoundMixer.h"
++#include "NES/NesConsole.h"
++#include "NES/NesConstants.h"
++#include "NES/NesTypes.h"
++#include "Shared/Emulator.h"
++#include "Shared/SettingTypes.h"
++#include "Shared/Audio/SoundMixer.h"
++#include "Shared/Utilities/AvMergeUtilities.h"
++#include "Utilities/Serializer.h"
++#include "Utilities/Audio/blip_buf.h"
++#include "NES/NesCpu.h"
++#include "NES/NesOracleHooks.h"
++
++INesOracleHooks* NesOracleHooksInstance = nullptr;
++
++NesSoundMixer::NesSoundMixer(NesConsole* console)
++{
++	_clockRate = 0;
++	_console = console;
++	_mixer = console->GetEmulator()->GetSoundMixer();
++	_outputBuffer = new int16_t[NesSoundMixer::MaxSamplesPerFrame];
++	_blipBufLeft = blip_new(NesSoundMixer::MaxSamplesPerFrame);
++	_blipBufRight = blip_new(NesSoundMixer::MaxSamplesPerFrame);
++	_sampleRate = 96000;
++}
++
++NesSoundMixer::~NesSoundMixer()
++{
++	delete[] _outputBuffer;
++	_outputBuffer = nullptr;
++
++	blip_delete(_blipBufLeft);
++	blip_delete(_blipBufRight);
++}
++
++void NesSoundMixer::Serialize(Serializer& s)
++{
++	SV(_clockRate);
++	SV(_sampleRate);
++
++	if(!s.IsSaving()) {
++		Reset();
++		UpdateRates(true);
++	}
++
++	SVArray(_currentOutput, MaxChannelCount);
++	SV(_previousOutputLeft);
++	SV(_previousOutputRight);
++}
++
++void NesSoundMixer::Reset()
++{
++	_sampleCount = 0;
++
++	_previousOutputLeft = 0;
++	_previousOutputRight = 0;
++	blip_clear(_blipBufLeft);
++	blip_clear(_blipBufRight);
++
++	_timestamps.clear();
++
++	for(uint32_t i = 0; i < MaxChannelCount; i++) {
++		_volumes[i] = 1.0;
++		_panning[i] = 0;
++	}
++	memset(_channelOutput, 0, sizeof(_channelOutput));
++	memset(_currentOutput, 0, sizeof(_currentOutput));
++
++	UpdateRates(true);
++}
++
++void NesSoundMixer::PlayAudioBuffer(uint32_t time)
++{
++	EndFrame(time);
++
++	int16_t* out = _outputBuffer + (_sampleCount * 2);
++	size_t sampleCount = blip_read_samples(_blipBufLeft, out, NesSoundMixer::MaxSamplesPerFrame, 1);
++
++	if(_hasPanning) {
++		blip_read_samples(_blipBufRight, out + 1, NesSoundMixer::MaxSamplesPerFrame, 1);
++	} else {
++		//Copy left channel to right channel (optimization - when no panning is used)
++		for(size_t i = 0; i < sampleCount * 2; i += 2) {
++			out[i + 1] = out[i];
++		}
++	}
++
++	_sampleCount += sampleCount;
++
++	if(NesOracleHooksInstance) {
++		NesOracleHooksInstance->OnAudioSamples(_console->GetVsMainConsole() != nullptr, out, sampleCount);
++	}
++
++	if(_console->GetVsMainConsole()) {
++		//Keep samples in buffer if this is the VS dualsystem sub console - the main console will read them and play them
++		return;
++	}
++
++	NesConfig& cfg = _console->GetNesConfig();
++	if(_console->GetVsSubConsole()) {
++		ProcessVsDualSystemAudio();
++	}
++
++	switch(cfg.StereoFilter) {
++		case StereoFilterType::None: break;
++		case StereoFilterType::Delay: _stereoDelay.ApplyFilter(_outputBuffer, _sampleCount, _sampleRate, cfg.StereoDelay); break;
++		case StereoFilterType::Panning: _stereoPanning.ApplyFilter(_outputBuffer, _sampleCount, cfg.StereoPanningAngle); break;
++		case StereoFilterType::CombFilter: _stereoCombFilter.ApplyFilter(_outputBuffer, _sampleCount, _sampleRate, cfg.StereoCombFilterDelay, cfg.StereoCombFilterStrength); break;
++	}
++
++	_mixer->PlayAudioBuffer(_outputBuffer, (uint32_t)_sampleCount, 96000);
++	_sampleCount = 0;
++
++	UpdateRates(false);
++}
++
++void NesSoundMixer::ProcessVsDualSystemAudio()
++{
++	NesConfig& cfg = _console->GetNesConfig();
++
++	//If this is a VS dualsystem game
++	if(cfg.VsDualAudioOutput == VsDualOutputOption::SubSystemOnly) {
++		//Mute the main system's sound
++		memset(_outputBuffer, 0, _sampleCount * sizeof(int16_t));
++	}
++
++	NesSoundMixer* subMixer = _console->GetVsSubConsole()->GetSoundMixer();
++	if(cfg.VsDualAudioOutput != VsDualOutputOption::MainSystemOnly) {
++		AvMergeUtilities::MergeAudio(_outputBuffer, _sampleCount, subMixer->_outputBuffer, subMixer->_sampleCount);
++	} else {
++		subMixer->_sampleCount = 0;
++	}
++}
++
++void NesSoundMixer::SetRegion(ConsoleRegion region)
++{
++	UpdateRates(true);
++}
++
++void NesSoundMixer::UpdateRates(bool forceUpdate)
++{
++	uint32_t clockRate = NesConstants::GetClockRate(_console->GetRegion());
++	if(forceUpdate || _clockRate != clockRate) {
++		_clockRate = clockRate;
++
++		blip_set_rates(_blipBufLeft, _clockRate, _sampleRate);
++		blip_set_rates(_blipBufRight, _clockRate, _sampleRate);
++	}
++
++	NesConfig& cfg = _console->GetNesConfig();
++	bool hasPanning = false;
++	for(uint32_t i = 0; i < MaxChannelCount; i++) {
++		_volumes[i] = cfg.ChannelVolumes[i] / 100.0;
++		_panning[i] = (cfg.ChannelPanning[i] + 100) / 100.0;
++		if(_panning[i] != 1.0) {
++			if(!_hasPanning) {
++				blip_clear(_blipBufLeft);
++				blip_clear(_blipBufRight);
++			}
++			hasPanning = true;
++		}
++	}
++	_hasPanning = hasPanning;
++}
++
++double NesSoundMixer::GetChannelOutput(AudioChannel channel, bool forRightChannel)
++{
++	if(forRightChannel) {
++		return _currentOutput[(int)channel] * _volumes[(int)channel] * _panning[(int)channel];
++	} else {
++		return _currentOutput[(int)channel] * _volumes[(int)channel] * (2.0 - _panning[(int)channel]);
++	}
++}
++
++int16_t NesSoundMixer::GetOutputVolume(bool forRightChannel)
++{
++	double squareOutput = GetChannelOutput(AudioChannel::Square1, forRightChannel) + GetChannelOutput(AudioChannel::Square2, forRightChannel);
++	double tndOutput = GetChannelOutput(AudioChannel::DMC, forRightChannel) + 2.7516713261 * GetChannelOutput(AudioChannel::Triangle, forRightChannel) + 1.8493587125 * GetChannelOutput(AudioChannel::Noise, forRightChannel);
++
++	uint16_t squareVolume = (uint16_t)((95.88 * 5000.0) / (8128.0 / squareOutput + 100.0));
++	uint16_t tndVolume = (uint16_t)((159.79 * 5000.0) / (22638.0 / tndOutput + 100.0));
++
++	return (int16_t)(squareVolume + tndVolume +
++		GetChannelOutput(AudioChannel::FDS, forRightChannel) * 20 +
++		GetChannelOutput(AudioChannel::MMC5, forRightChannel) * 14 +
++		GetChannelOutput(AudioChannel::Namco163, forRightChannel) * 20 +
++		GetChannelOutput(AudioChannel::Sunsoft5B, forRightChannel) * 15 +
++		GetChannelOutput(AudioChannel::VRC6, forRightChannel) * 5 +
++		GetChannelOutput(AudioChannel::VRC7, forRightChannel));
++}
++void NesSoundMixer::AddDelta(AudioChannel channel, uint32_t time, int16_t delta)
++{
++	if(delta != 0) {
++		_timestamps.push_back(time);
++		_channelOutput[(int)channel][time] += delta;
++	}
++}
++
++void NesSoundMixer::EndFrame(uint32_t time)
++{
++	sort(_timestamps.begin(), _timestamps.end());
++	_timestamps.erase(std::unique(_timestamps.begin(), _timestamps.end()), _timestamps.end());
++
++	bool isSubConsole = _console->GetVsMainConsole() != nullptr;
++	uint64_t blockStartCycle = _console->GetCpu()->GetCycleCount() - time;
++
++	for(size_t i = 0, len = _timestamps.size(); i < len; i++) {
++		uint32_t stamp = _timestamps[i];
++		for(uint32_t j = 0; j < MaxChannelCount; j++) {
++			_currentOutput[j] += _channelOutput[j][stamp];
++			if(NesOracleHooksInstance && _channelOutput[j][stamp] != 0) {
++				NesOracleHooksInstance->OnAudioLevel(isSubConsole, blockStartCycle + stamp, j, _currentOutput[j]);
++			}
++		}
++
++		int16_t currentOutput = GetOutputVolume(false) * 4;
++		blip_add_delta(_blipBufLeft, stamp, (int)(currentOutput - _previousOutputLeft));
++		_previousOutputLeft = currentOutput;
++
++		if(_hasPanning) {
++			currentOutput = GetOutputVolume(true) * 4;
++			blip_add_delta(_blipBufRight, stamp, (int)(currentOutput - _previousOutputRight));
++			_previousOutputRight = currentOutput;
++		}
++	}
++
++	blip_end_frame(_blipBufLeft, time);
++	if(_hasPanning) {
++		blip_end_frame(_blipBufRight, time);
++	}
++
++	//Reset everything
++	_timestamps.clear();
++	memset(_channelOutput, 0, sizeof(_channelOutput));
++}
++
+--- a/Core/NES/NesConsole.cpp
++++ b/Core/NES/NesConsole.cpp
+@@ -1,775 +1,780 @@
+-#include "pch.h"
+-#include "NES/NesConsole.h"
+-#include "NES/NesControlManager.h"
+-#include "NES/MapperFactory.h"
+-#include "NES/APU/NesApu.h"
+-#include "NES/NesCpu.h"
+-#include "NES/BaseMapper.h"
+-#include "NES/NesSoundMixer.h"
+-#include "NES/NesMemoryManager.h"
+-#include "NES/DefaultNesPpu.h"
+-#include "NES/NsfPpu.h"
+-#include "NES/HdPacks/HdAudioDevice.h"
+-#include "NES/HdPacks/HdData.h"
+-#include "NES/HdPacks/HdNesPpu.h"
+-#include "NES/HdPacks/HdPackLoader.h"
+-#include "NES/HdPacks/HdPackBuilder.h"
+-#include "NES/HdPacks/HdBuilderPpu.h"
+-#include "NES/HdPacks/HdVideoFilter.h"
+-#include "NES/NesDefaultVideoFilter.h"
+-#include "NES/NesNtscFilter.h"
+-#include "NES/BisqwitNtscFilter.h"
+-#include "NES/NesConstants.h"
+-#include "NES/Epsm.h"
+-#include "NES/Mappers/VsSystem/VsControlManager.h"
+-#include "NES/Mappers/NSF/NsfMapper.h"
+-#include "NES/Mappers/FDS/Fds.h"
+-#include "Shared/Emulator.h"
+-#include "Shared/Audio/SoundMixer.h"
+-#include "Shared/SaveStateManager.h"
+-#include "Shared/CheatManager.h"
+-#include "Shared/Movies/MovieManager.h"
+-#include "Shared/BaseControlManager.h"
+-#include "Shared/EmuSettings.h"
+-#include "Shared/NotificationManager.h"
+-#include "Netplay/GameClient.h"
+-#include "Debugger/DebugTypes.h"
+-#include "Utilities/Serializer.h"
+-#include "Utilities/sha1.h"
+-
+-NesConsole::NesConsole(Emulator* emu)
+-{
+-	_emu = emu;
+-}
+-
+-NesConsole::~NesConsole()
+-{
+-	shared_ptr<HdPackData> hdData = _hdData.lock();
+-	if(hdData) {
+-		hdData->CancelLoad();
+-	}
+-}
+-
+-Emulator* NesConsole::GetEmulator()
+-{
+-	return _emu;
+-}
+-
+-NesConfig& NesConsole::GetNesConfig()
+-{
+-	return _emu->GetSettings()->GetNesConfig();
+-}
+-
+-void NesConsole::ProcessCpuClock()
+-{
+-	if(_mapper->HasCpuClockHook()) {
+-		_mapper->ProcessCpuClock();
+-	}
+-
+-	_apu->ProcessCpuClock();
+-	if(_controlManager->HasPendingWrites()) {
+-		_controlManager->ProcessWrites();
+-	}
+-}
+-
+-uint8_t NesConsole::GetOpenBus()
+-{
+-	return _memoryManager->GetOpenBus();
+-}
+-
+-Epsm* NesConsole::GetEpsm()
+-{
+-	return _mapper->GetEpsm();
+-}
+-
+-NesConsole* NesConsole::GetVsMainConsole()
+-{
+-	return _vsMainConsole;
+-}
+-
+-NesConsole* NesConsole::GetVsSubConsole()
+-{
+-	return _vsSubConsole.get();
+-}
+-
+-bool NesConsole::IsVsMainConsole()
+-{
+-	return _vsMainConsole == nullptr;
+-}
+-
+-void NesConsole::Serialize(Serializer& s)
+-{
+-	SV(_cpu);
+-	SV(_ppu);
+-	SV(_memoryManager);
+-	SV(_apu);
+-	SV(_mapper);
+-
+-	if(s.GetFormat() != SerializeFormat::Map) {
+-		SV(_mixer);
+-	}
+-
+-	if(_hdAudioDevice) {
+-		//For HD packs), save the state of the bgm playback
+-		SV(_hdAudioDevice);
+-	}
+-
+-	if(_vsSubConsole) {
+-		//For VS Dualsystem, the sub console's savestate is appended to the end of the file
+-		SV(_vsSubConsole);
+-	}
+-
+-	SV(_controlManager);
+-
+-	if(!s.IsSaving()) {
+-		UpdateRegion(true);
+-	}
+-}
+-
+-optional<SaveStateCompatInfo> NesConsole::ValidateSaveStateCompatibility(Serializer& s, ConsoleType stateConsoleType)
+-{
+-	if(_vsSubConsole && !s.ContainsPrefix("vsSubConsole")) {
+-		//Only allow loading VS DualSystem save states when a VS DualSystem game is loaded
+-		return SaveStateCompatInfo { false };
+-	}
+-
+-	return {};
+-}
+-
+-void NesConsole::Reset()
+-{
+-	_memoryManager->Reset(true);
+-
+-	_ppu->Reset(true);
+-	_apu->Reset(true);
+-	_cpu->Reset(true, _region);
+-	_controlManager->Reset(true);
+-	_mixer->Reset();
+-	if(_vsSubConsole) {
+-		_vsSubConsole->Reset();
+-	}
+-	_mapper->OnAfterResetPowerOn();
+-	if(_mapper->GetEpsm()) {
+-		_mapper->GetEpsm()->Reset();
+-	}
+-}
+-
+-LoadRomResult NesConsole::LoadRom(VirtualFile& romFile)
+-{
+-	RomData romData;
+-
+-	LoadHdPack(romFile);
+-
+-	LoadRomResult result = LoadRomResult::UnknownType;
+-	unique_ptr<BaseMapper> mapper = MapperFactory::InitializeFromFile(this, romFile, romData, result);
+-	if(mapper) {
+-		if(!_vsMainConsole && romData.Info.VsType == VsSystemType::VsDualSystem) {
+-			//Create 2nd console (sub) dualsystem games
+-			_vsSubConsole.reset(new NesConsole(_emu));
+-			_vsSubConsole->_vsMainConsole = this;
+-			_emu->SetDebuggerDisabled(true);
+-			result = _vsSubConsole->LoadRom(romFile);
+-			_emu->SetDebuggerDisabled(false);
+-			if(result != LoadRomResult::Success) {
+-				return result;
+-			}
+-		}
+-
+-		if(GetNesConfig().AutoConfigureInput && romData.Info.InputType != GameInputType::Unspecified) {
+-			//Auto-configure the inputs (if option is enabled)
+-			InitializeInputDevices(romData.Info.InputType, romData.Info.System);
+-		}
+-
+-		_mapper.swap(mapper);
+-		_mixer.reset(new NesSoundMixer(this));
+-		_memoryManager.reset(new NesMemoryManager(this, _mapper.get()));
+-		_cpu.reset(new NesCpu(this));
+-		_apu.reset(new NesApu(this));
+-
+-		if(romData.Info.System == GameSystem::VsSystem) {
+-			_controlManager.reset(new VsControlManager(this));
+-		} else {
+-			_controlManager.reset(new NesControlManager(this));
+-		}
+-
+-		if(_hdData) {
+-			_ppu.reset(new HdNesPpu(this, _hdData.get()));
+-		} else if(dynamic_cast<NsfMapper*>(_mapper.get())) {
+-			//Disable most of the PPU for NSFs
+-			_ppu.reset(new NsfPpu(this));
+-		} else {
+-			_ppu.reset(new DefaultNesPpu(this));
+-		}
+-
+-		_mapper->InitSpecificMapper(romData);
+-
+-		if(_mapper->GetEpsm()) {
+-			_memoryManager->RegisterIODevice(_mapper->GetEpsm());
+-		}
+-		_memoryManager->RegisterIODevice(_ppu.get());
+-		_memoryManager->RegisterIODevice(_apu.get());
+-		_memoryManager->RegisterIODevice(_controlManager.get());
+-		_memoryManager->RegisterIODevice(_mapper.get());
+-
+-		if(_hdData) {
+-			_hdAudioDevice.reset(new HdAudioDevice(_emu, _hdData.get()));
+-			_memoryManager->RegisterIODevice(_hdAudioDevice.get());
+-		} else {
+-			_hdAudioDevice.reset();
+-		}
+-
+-		UpdateRegion();
+-
+-		_mixer->Reset();
+-
+-		_ppu->Reset(false);
+-		_apu->Reset(false);
+-		_memoryManager->Reset(false);
+-		_controlManager->Reset(false);
+-		_cpu->Reset(false, _region);
+-		_mapper->OnAfterResetPowerOn();
+-	}
+-	return result;
+-}
+-
+-void NesConsole::LoadHdPack(VirtualFile& romFile)
+-{
+-	_hdData.reset();
+-	if(GetNesConfig().EnableHdPacks) {
+-		_hdData.reset(new HdPackData());
+-		if(!HdPackLoader::LoadHdNesPack(romFile, *_hdData.get())) {
+-			_hdData.reset();
+-		} else {
+-			auto result = _hdData->PatchesByHash.find(romFile.GetSha1Hash());
+-			if(result != _hdData->PatchesByHash.end()) {
+-				VirtualFile patchFile = result->second;
+-				romFile.ApplyPatch(patchFile);
+-			}
+-
+-			shared_ptr<HdPackData> data = _hdData.lock();
+-			if(data) {
+-				thread asyncLoadData([data]() {
+-					data->LoadAsync();
+-				});
+-				asyncLoadData.detach();
+-			}
+-		}
+-	}
+-}
+-
+-void NesConsole::UpdateRegion(bool forceUpdate)
+-{
+-	ConsoleRegion region = GetNesConfig().Region;
+-	if(region == ConsoleRegion::Auto) {
+-		switch(_mapper->GetRomInfo().System) {
+-			case GameSystem::NesPal: region = ConsoleRegion::Pal; break;
+-			case GameSystem::Dendy: region = ConsoleRegion::Dendy; break;
+-			default: region = ConsoleRegion::Ntsc; break;
+-		}
+-	}
+-
+-	if(_vsSubConsole) {
+-		_vsSubConsole->UpdateRegion(forceUpdate);
+-	}
+-
+-	if(_region != region || forceUpdate) {
+-		_region = region;
+-
+-		_cpu->SetMasterClockDivider(_region);
+-		_mapper->SetRegion(_region);
+-		_ppu->UpdateTimings(_region);
+-		_apu->SetRegion(_region);
+-		_mixer->SetRegion(_region);
+-	}
+-}
+-void NesConsole::RunFrame()
+-{
+-	if(_vsSubConsole) {
+-		InternalRunFrame<true>();
+-	} else {
+-		InternalRunFrame<false>();
+-	}
+-}
+-
+-template<bool isDualSystem>
+-void NesConsole::InternalRunFrame()
+-{
+-	UpdateRegion();
+-
+-	uint32_t frame = _ppu->GetFrameCount();
+-
+-	if(_nextFrameOverclockDisabled) {
+-		//Disable overclocking for the next frame
+-		//This is used by the DMC when a sample is playing
+-		_ppu->UpdateTimings(_region, false);
+-		_nextFrameOverclockDisabled = false;
+-	}
+-
+-	while(frame == _ppu->GetFrameCount()) {
+-		_cpu->Exec();
+-		if constexpr(isDualSystem) {
+-			RunVsSubConsole();
+-		}
+-	}
+-
+-	_mapper->EndFrame();
+-	_apu->EndFrame();
+-
+-	if(!_nextFrameOverclockDisabled) {
+-		//Re-update timings to allow overclocking
+-		_ppu->UpdateTimings(_region, true);
+-	}
+-}
+-
+-void NesConsole::RunVsSubConsole()
+-{
+-	_emu->SetDebuggerDisabled(true);
+-	int64_t cycleGap;
+-	while(true) {
+-		//Run the sub console until it catches up to the main CPU
+-		cycleGap = (int64_t)(_cpu->GetCycleCount() - _vsSubConsole->_cpu->GetCycleCount());
+-		if(cycleGap > 5 || _ppu->GetFrameCount() > _vsSubConsole->_ppu->GetFrameCount()) {
+-			_vsSubConsole->_cpu->Exec();
+-		} else {
+-			break;
+-		}
+-	}
+-	_emu->SetDebuggerDisabled(false);
+-}
+-
+-void NesConsole::SetNextFrameOverclockStatus(bool disabled)
+-{
+-	//Disable overclocking for the next frame
+-	//This is used by the DMC when a sample is playing
+-	_nextFrameOverclockDisabled = disabled;
+-}
+-
+-BaseControlManager* NesConsole::GetControlManager()
+-{
+-	return _controlManager.get();
+-}
+-
+-double NesConsole::GetFps()
+-{
+-	UpdateRegion();
+-	if(_region == ConsoleRegion::Ntsc) {
+-		return 60.0988118623484;
+-	} else {
+-		return 50.0069789081886;
+-	}
+-}
+-
+-uint32_t NesConsole::GetFrameCount()
+-{
+-	return _ppu->GetFrameCount();
+-}
+-
+-PpuFrameInfo NesConsole::GetPpuFrame()
+-{
+-	PpuFrameInfo frame;
+-	frame.FrameBuffer = (uint8_t*)_ppu->GetScreenBuffer(false);
+-	frame.Width = NesConstants::ScreenWidth;
+-	frame.Height = NesConstants::ScreenHeight;
+-	frame.FrameBufferSize = frame.Width * frame.Height * sizeof(uint16_t);
+-	frame.FrameCount = _ppu->GetFrameCount();
+-	frame.FirstScanline = -1;
+-	frame.ScanlineCount = _ppu->GetScanlineCount();
+-	frame.CycleCount = 341;
+-	return frame;
+-}
+-
+-ConsoleType NesConsole::GetConsoleType()
+-{
+-	return ConsoleType::Nes;
+-}
+-
+-ConsoleRegion NesConsole::GetRegion()
+-{
+-	return _region;
+-}
+-
+-vector<CpuType> NesConsole::GetCpuTypes()
+-{
+-	return { CpuType::Nes };
+-}
+-
+-AddressInfo NesConsole::GetAbsoluteAddress(AddressInfo& relAddress)
+-{
+-	if(relAddress.Type == MemoryType::NesMemory) {
+-		return _mapper->GetAbsoluteAddress(relAddress.Address);
+-	} else {
+-		return _mapper->GetPpuAbsoluteAddress(relAddress.Address);
+-	}
+-}
+-
+-AddressInfo NesConsole::GetRelativeAddress(AddressInfo& absAddress, CpuType cpuType)
+-{
+-	return _mapper->GetRelativeAddress(absAddress);
+-}
+-
+-void NesConsole::GetConsoleState(BaseState& baseState, ConsoleType consoleType)
+-{
+-	NesState& state = (NesState&)baseState;
+-
+-	state.ClockRate = GetMasterClockRate();
+-	state.Cpu = _cpu->GetState();
+-	_ppu->GetState(state.Ppu);
+-	state.Cartridge = _mapper->GetState();
+-	state.Apu = _apu->GetState();
+-}
+-
+-uint64_t NesConsole::GetMasterClock()
+-{
+-	return _cpu->GetCycleCount();
+-}
+-
+-uint32_t NesConsole::GetMasterClockRate()
+-{
+-	return NesConstants::GetClockRate(_region);
+-}
+-
+-void NesConsole::SaveBattery()
+-{
+-	if(_mapper) {
+-		_mapper->SaveBattery();
+-	}
+-}
+-
+-ShortcutState NesConsole::IsShortcutAllowed(EmulatorShortcut shortcut, uint32_t shortcutParam)
+-{
+-	bool isRunning = _emu->IsRunning();
+-	bool isNetplayClient = _emu->GetGameClient()->Connected();
+-	bool isMoviePlaying = _emu->GetMovieManager()->Playing();
+-	RomFormat romFormat = GetRomFormat();
+-
+-	switch(shortcut) {
+-		case EmulatorShortcut::FdsEjectDisk:
+-		case EmulatorShortcut::FdsInsertNextDisk:
+-		case EmulatorShortcut::FdsSwitchDiskSide:
+-			return (ShortcutState)(isRunning && !isNetplayClient && !isMoviePlaying && romFormat == RomFormat::Fds);
+-
+-		case EmulatorShortcut::FdsInsertDiskNumber:
+-			if(isRunning && !isNetplayClient && !isMoviePlaying && romFormat == RomFormat::Fds) {
+-				Fds* fds = dynamic_cast<Fds*>(_mapper.get());
+-				return (ShortcutState)(fds && shortcutParam < fds->GetSideCount());
+-			}
+-			return ShortcutState::Disabled;
+-
+-		case EmulatorShortcut::VsInsertCoin1:
+-		case EmulatorShortcut::VsInsertCoin2:
+-		case EmulatorShortcut::VsServiceButton:
+-			return (ShortcutState)(isRunning && !isNetplayClient && !isMoviePlaying && (romFormat == RomFormat::VsSystem || romFormat == RomFormat::VsDualSystem));
+-
+-		case EmulatorShortcut::VsInsertCoin3:
+-		case EmulatorShortcut::VsInsertCoin4:
+-		case EmulatorShortcut::VsServiceButton2:
+-			return (ShortcutState)(isRunning && !isNetplayClient && !isMoviePlaying && romFormat == RomFormat::VsDualSystem);
+-	}
+-
+-	return ShortcutState::Default;
+-}
+-
+-BaseVideoFilter* NesConsole::GetVideoFilter(bool getDefaultFilter)
+-{
+-	if(getDefaultFilter || GetRomFormat() == RomFormat::Nsf) {
+-		return new NesDefaultVideoFilter(_emu);
+-	} else if(_hdData && !_hdPackBuilder) {
+-		return new HdVideoFilter(this, _emu, _hdData.get());
+-	} else {
+-		VideoFilterType filterType = _emu->GetSettings()->GetVideoConfig().VideoFilter;
+-
+-		switch(filterType) {
+-			case VideoFilterType::NtscBlargg: return new NesNtscFilter(_emu);
+-			case VideoFilterType::NtscBisqwit: return new BisqwitNtscFilter(_emu);
+-			default: return new NesDefaultVideoFilter(_emu);
+-		}
+-	}
+-}
+-
+-string NesConsole::GetHash(HashType hashType)
+-{
+-	if(hashType == HashType::Sha1Cheat) {
+-		ConsoleMemoryInfo prgRom = _emu->GetMemory(MemoryType::NesPrgRom);
+-		if(prgRom.Size && prgRom.Memory) {
+-			return SHA1::GetHash((uint8_t*)prgRom.Memory, prgRom.Size);
+-		}
+-	}
+-
+-	return "";
+-}
+-
+-RomFormat NesConsole::GetRomFormat()
+-{
+-	return _mapper->GetRomInfo().Format;
+-}
+-
+-AudioTrackInfo NesConsole::GetAudioTrackInfo()
+-{
+-	NsfMapper* nsfMapper = dynamic_cast<NsfMapper*>(_mapper.get());
+-	if(nsfMapper) {
+-		return nsfMapper->GetAudioTrackInfo();
+-	}
+-	return {};
+-}
+-
+-void NesConsole::ProcessAudioPlayerAction(AudioPlayerActionParams p)
+-{
+-	NsfMapper* nsfMapper = dynamic_cast<NsfMapper*>(_mapper.get());
+-	if(nsfMapper) {
+-		return nsfMapper->ProcessAudioPlayerAction(p);
+-	}
+-}
+-
+-uint8_t NesConsole::DebugRead(uint16_t addr)
+-{
+-	return _memoryManager->DebugRead(addr);
+-}
+-
+-void NesConsole::DebugWrite(uint16_t addr, uint8_t value, bool disableSideEffects)
+-{
+-	_memoryManager->DebugWrite(addr, value, disableSideEffects);
+-}
+-
+-uint8_t NesConsole::DebugReadVram(uint16_t addr)
+-{
+-	if(addr >= 0x3F00) {
+-		return _ppu->ReadPaletteRam(addr);
+-	} else {
+-		return _mapper->DebugReadVram(addr);
+-	}
+-}
+-
+-void NesConsole::DebugWriteVram(uint16_t addr, uint8_t value)
+-{
+-	if(addr >= 0x3F00) {
+-		_ppu->WritePaletteRam(addr, value);
+-	} else {
+-		_mapper->DebugWriteVram(addr, value);
+-	}
+-}
+-
+-void NesConsole::InitializeInputDevices(GameInputType inputType, GameSystem system)
+-{
+-	ControllerType port1 = ControllerType::NesController;
+-	ControllerType port2 = ControllerType::NesController;
+-	ControllerType expDevice = ControllerType::None;
+-
+-	auto log = [](string text) {
+-		MessageManager::Log(text);
+-	};
+-
+-	bool isFamicom = (system == GameSystem::Famicom || system == GameSystem::FDS || system == GameSystem::Dendy);
+-
+-	if(inputType == GameInputType::VsZapper) {
+-		//VS Duck Hunt, etc. need the zapper in the first port
+-		log("[Input] VS Zapper connected");
+-		port1 = ControllerType::NesZapper;
+-	} else if(inputType == GameInputType::Zapper1) {
+-		log("[Input] Zapper connected ($4017)");
+-		if(isFamicom) {
+-			expDevice = ControllerType::FamicomZapper;
+-		} else {
+-			port2 = ControllerType::NesZapper;
+-		}
+-	} else if(inputType == GameInputType::Zapper2) {
+-		log("[Input] Zapper connected ($4016)");
+-		port1 = ControllerType::NesZapper;
+-	} else if(inputType == GameInputType::FourScore) {
+-		log("[Input] Four Score connected");
+-		port1 = ControllerType::FourScore;
+-		port2 = ControllerType::FourScore;
+-	} else if(inputType == GameInputType::FourPlayerAdapter) {
+-		log("[Input] Simple Four player adapter connected");
+-		expDevice = ControllerType::TwoPlayerAdapter;
+-	} else if(inputType == GameInputType::EightPlayers) {
+-		log("[Input] Four Score + Hori Four player adapter connected");
+-		port1 = ControllerType::FourScore;
+-		port2 = ControllerType::FourScore;
+-		expDevice = ControllerType::FourPlayerAdapter;
+-	} else if(inputType == GameInputType::ArkanoidControllerFamicom || inputType == GameInputType::DoubleArkanoidController) {
+-		log("[Input] Arkanoid controller (Famicom) connected");
+-		expDevice = ControllerType::FamicomArkanoidController;
+-	} else if(inputType == GameInputType::ArkanoidControllerNes) {
+-		log("[Input] Arkanoid controller (NES) connected");
+-		port2 = ControllerType::NesArkanoidController;
+-	} else if(inputType == GameInputType::OekaKidsTablet) {
+-		log("[Input] Oeka Kids Tablet connected");
+-		expDevice = ControllerType::OekaKidsTablet;
+-	} else if(inputType == GameInputType::KonamiHyperShot) {
+-		log("[Input] Konami Hyper Shot connected");
+-		expDevice = ControllerType::KonamiHyperShot;
+-	} else if(inputType == GameInputType::FamilyBasicKeyboard) {
+-		log("[Input] Family Basic Keyboard connected");
+-		expDevice = ControllerType::FamilyBasicKeyboard;
+-	} else if(inputType == GameInputType::PartyTap) {
+-		log("[Input] Party Tap connected");
+-		expDevice = ControllerType::PartyTap;
+-	} else if(inputType == GameInputType::PachinkoController) {
+-		log("[Input] Pachinko controller connected");
+-		expDevice = ControllerType::Pachinko;
+-	} else if(inputType == GameInputType::ExcitingBoxing) {
+-		log("[Input] Exciting Boxing controller connected");
+-		expDevice = ControllerType::ExcitingBoxing;
+-	} else if(inputType == GameInputType::SuborKeyboardMouse1) {
+-		log("[Input] Subor mouse connected");
+-		log("[Input] Subor keyboard connected");
+-		expDevice = ControllerType::SuborKeyboard;
+-		port2 = ControllerType::SuborMouse;
+-	} else if(inputType == GameInputType::JissenMahjong) {
+-		log("[Input] Jissen Mahjong controller connected");
+-		expDevice = ControllerType::JissenMahjong;
+-	} else if(inputType == GameInputType::BarcodeBattler) {
+-		log("[Input] Barcode Battler barcode reader connected");
+-		expDevice = ControllerType::BarcodeBattler;
+-	} else if(inputType == GameInputType::BandaiHypershot) {
+-		log("[Input] Bandai Hyper Shot gun connected");
+-		expDevice = ControllerType::BandaiHyperShot;
+-	} else if(inputType == GameInputType::BattleBox) {
+-		log("[Input] Battle Box connected");
+-		expDevice = ControllerType::BattleBox;
+-	} else if(inputType == GameInputType::TurboFile) {
+-		log("[Input] Ascii Turbo File connected");
+-		expDevice = ControllerType::AsciiTurboFile;
+-	} else if(inputType == GameInputType::FamilyTrainerSideA) {
+-		log("[Input] Family Trainer mat connected (Side A)");
+-		expDevice = ControllerType::FamilyTrainerMatSideA;
+-	} else if(inputType == GameInputType::FamilyTrainerSideB) {
+-		log("[Input] Family Trainer mat connected (Side B)");
+-		expDevice = ControllerType::FamilyTrainerMatSideB;
+-	} else if(inputType == GameInputType::PowerPadSideA) {
+-		log("[Input] Power Pad connected (Side A)");
+-		port2 = ControllerType::PowerPadSideA;
+-	} else if(inputType == GameInputType::PowerPadSideB) {
+-		log("[Input] Power Pad connected (Side B)");
+-		port2 = ControllerType::PowerPadSideB;
+-	} else if(inputType == GameInputType::SnesControllers) {
+-		log("[Input] 2 SNES controllers connected");
+-		port1 = ControllerType::SnesController;
+-		port2 = ControllerType::SnesController;
+-	} else if(inputType == GameInputType::SnesMouse1) {
+-		log("[Input] SNES mouse connected ($4016)");
+-		port1 = ControllerType::SnesMouse;
+-	} else if(inputType == GameInputType::SnesMouse2) {
+-		log("[Input] SNES mouse connected ($4017)");
+-		port2 = ControllerType::SnesMouse;
+-	} else if(inputType == GameInputType::FcnsController) {
+-		log("[Input] FCNS controller connected");
+-		expDevice = ControllerType::FcnsController;
+-	} else if(inputType == GameInputType::HoriTrack) {
+-		log("[Input] Hori Track connected");
+-		expDevice = ControllerType::HoriTrack;
+-	} else {
+-		log("[Input] 2 NES controllers connected");
+-	}
+-
+-	NesConfig& cfg = GetNesConfig();
+-	cfg.Port1.Type = port1;
+-	cfg.Port2.Type = port2;
+-	cfg.ExpPort.Type = expDevice;
+-
+-	if(port1 == ControllerType::FourScore) {
+-		cfg.Port1SubPorts[0].Type = ControllerType::NesController;
+-		cfg.Port1SubPorts[1].Type = ControllerType::NesController;
+-		cfg.Port1SubPorts[2].Type = ControllerType::NesController;
+-		cfg.Port1SubPorts[3].Type = ControllerType::NesController;
+-	} else if(expDevice == ControllerType::TwoPlayerAdapter) {
+-		cfg.ExpPortSubPorts[0].Type = ControllerType::NesController;
+-		cfg.ExpPortSubPorts[1].Type = ControllerType::NesController;
+-	}
+-	_emu->GetNotificationManager()->SendNotification(ConsoleNotificationType::RequestConfigChange);
+-}
+-
+-void NesConsole::ProcessCheatCode(InternalCheatCode& code, uint32_t addr, uint8_t& value)
+-{
+-	if(code.Type == CheatType::NesGameGenie && addr >= 0xC020) {
+-		if(GetNesConfig().DisableGameGenieBusConflicts || _mapper->HasDefaultWorkRam()) {
+-			return;
+-		}
+-
+-		AddressInfo absAddr = _mapper->GetAbsoluteAddress(addr - 0x8000);
+-		if(absAddr.Address >= 0) {
+-			//Game Genie causes a bus conflict when the cartridge maps anything below $8000
+-			//Only processed when addr >= $C020 because the mapper implementation never maps anything below $4020
+-			value &= _mapper->DebugReadRam(addr - 0x8000);
+-		}
+-	}
+-}
+-
+-void NesConsole::InitializeRam(void* data, uint32_t length)
+-{
+-	EmuSettings* settings = _emu->GetSettings();
+-	settings->InitializeRam(settings->GetNesConfig().RamPowerOnState, data, length);
+-}
+-
+-DipSwitchInfo NesConsole::GetDipSwitchInfo()
+-{
+-	DipSwitchInfo info = {};
+-	info.DatabaseId = _mapper->GetRomInfo().Hash.PrgCrc32;
+-
+-	switch(GetRomFormat()) {
+-		case RomFormat::VsSystem: info.DipSwitchCount = 8; break;
+-		case RomFormat::VsDualSystem: info.DipSwitchCount = 16; break;
+-		default: info.DipSwitchCount = _mapper->GetMapperDipSwitchCount(); break;
+-	}
+-
+-	return info;
+-}
+-
+-void NesConsole::ProcessNotification(ConsoleNotificationType type, void* parameter)
+-{
+-	if(type == ConsoleNotificationType::ExecuteShortcut) {
+-		ExecuteShortcutParams* params = (ExecuteShortcutParams*)parameter;
+-		switch(params->Shortcut) {
+-			default: break;
+-			case EmulatorShortcut::StartRecordHdPack: StartRecordingHdPack(*(HdPackBuilderOptions*)params->ParamPtr); break;
+-			case EmulatorShortcut::StopRecordHdPack: StopRecordingHdPack(); break;
+-		}
+-	}
+-}
+-
+-void NesConsole::StartRecordingHdPack(HdPackBuilderOptions options)
+-{
+-	auto lock = _emu->AcquireLock();
+-
+-	_emu->GetVideoDecoder()->WaitForAsyncFrameDecode();
+-
+-	std::stringstream saveState;
+-	_emu->Serialize(saveState, false, 0);
+-
+-	_hdPackBuilder.reset();
+-	_hdPackBuilder.reset(new HdPackBuilder(_emu, _ppu->GetPpuModel(), !_mapper->HasChrRom(), options));
+-
+-	_memoryManager->UnregisterIODevice(_ppu.get());
+-	_ppu.reset(new HdBuilderPpu(this, _hdPackBuilder.get(), options.ChrRamBankSize));
+-	_memoryManager->RegisterIODevice(_ppu.get());
+-
+-	_emu->Deserialize(saveState, SaveStateManager::FileFormatVersion, false);
+-	_emu->GetSoundMixer()->StopAudio();
+-
+-	_emu->GetVideoDecoder()->ForceFilterUpdate();
+-}
+-
+-void NesConsole::StopRecordingHdPack()
+-{
+-	if(_hdPackBuilder) {
+-		auto lock = _emu->AcquireLock();
+-
+-		_emu->GetVideoDecoder()->WaitForAsyncFrameDecode();
+-
+-		std::stringstream saveState;
+-		_emu->Serialize(saveState, false, 0);
+-
+-		_memoryManager->UnregisterIODevice(_ppu.get());
+-		if(_hdData) {
+-			_ppu.reset(new HdNesPpu(this, _hdData.get()));
+-		} else {
+-			_ppu.reset(new DefaultNesPpu(this));
+-		}
+-		_memoryManager->RegisterIODevice(_ppu.get());
+-		_hdPackBuilder.reset();
+-
+-		_emu->Deserialize(saveState, SaveStateManager::FileFormatVersion, false);
+-		_emu->GetSoundMixer()->StopAudio();
+-		_emu->GetVideoDecoder()->ForceFilterUpdate();
+-	}
+-}
++#include "pch.h"
++#include "NES/NesConsole.h"
++#include "NES/NesControlManager.h"
++#include "NES/MapperFactory.h"
++#include "NES/APU/NesApu.h"
++#include "NES/NesCpu.h"
++#include "NES/BaseMapper.h"
++#include "NES/NesSoundMixer.h"
++#include "NES/NesOracleHooks.h"
++#include "NES/NesMemoryManager.h"
++#include "NES/DefaultNesPpu.h"
++#include "NES/NsfPpu.h"
++#include "NES/HdPacks/HdAudioDevice.h"
++#include "NES/HdPacks/HdData.h"
++#include "NES/HdPacks/HdNesPpu.h"
++#include "NES/HdPacks/HdPackLoader.h"
++#include "NES/HdPacks/HdPackBuilder.h"
++#include "NES/HdPacks/HdBuilderPpu.h"
++#include "NES/HdPacks/HdVideoFilter.h"
++#include "NES/NesDefaultVideoFilter.h"
++#include "NES/NesNtscFilter.h"
++#include "NES/BisqwitNtscFilter.h"
++#include "NES/NesConstants.h"
++#include "NES/Epsm.h"
++#include "NES/Mappers/VsSystem/VsControlManager.h"
++#include "NES/Mappers/NSF/NsfMapper.h"
++#include "NES/Mappers/FDS/Fds.h"
++#include "Shared/Emulator.h"
++#include "Shared/Audio/SoundMixer.h"
++#include "Shared/SaveStateManager.h"
++#include "Shared/CheatManager.h"
++#include "Shared/Movies/MovieManager.h"
++#include "Shared/BaseControlManager.h"
++#include "Shared/EmuSettings.h"
++#include "Shared/NotificationManager.h"
++#include "Netplay/GameClient.h"
++#include "Debugger/DebugTypes.h"
++#include "Utilities/Serializer.h"
++#include "Utilities/sha1.h"
++
++NesConsole::NesConsole(Emulator* emu)
++{
++	_emu = emu;
++}
++
++NesConsole::~NesConsole()
++{
++	shared_ptr<HdPackData> hdData = _hdData.lock();
++	if(hdData) {
++		hdData->CancelLoad();
++	}
++}
++
++Emulator* NesConsole::GetEmulator()
++{
++	return _emu;
++}
++
++NesConfig& NesConsole::GetNesConfig()
++{
++	return _emu->GetSettings()->GetNesConfig();
++}
++
++void NesConsole::ProcessCpuClock()
++{
++	if(_mapper->HasCpuClockHook()) {
++		_mapper->ProcessCpuClock();
++	}
++
++	_apu->ProcessCpuClock();
++	if(_controlManager->HasPendingWrites()) {
++		_controlManager->ProcessWrites();
++	}
++}
++
++uint8_t NesConsole::GetOpenBus()
++{
++	return _memoryManager->GetOpenBus();
++}
++
++Epsm* NesConsole::GetEpsm()
++{
++	return _mapper->GetEpsm();
++}
++
++NesConsole* NesConsole::GetVsMainConsole()
++{
++	return _vsMainConsole;
++}
++
++NesConsole* NesConsole::GetVsSubConsole()
++{
++	return _vsSubConsole.get();
++}
++
++bool NesConsole::IsVsMainConsole()
++{
++	return _vsMainConsole == nullptr;
++}
++
++void NesConsole::Serialize(Serializer& s)
++{
++	SV(_cpu);
++	SV(_ppu);
++	SV(_memoryManager);
++	SV(_apu);
++	SV(_mapper);
++
++	if(s.GetFormat() != SerializeFormat::Map) {
++		SV(_mixer);
++	}
++
++	if(_hdAudioDevice) {
++		//For HD packs), save the state of the bgm playback
++		SV(_hdAudioDevice);
++	}
++
++	if(_vsSubConsole) {
++		//For VS Dualsystem, the sub console's savestate is appended to the end of the file
++		SV(_vsSubConsole);
++	}
++
++	SV(_controlManager);
++
++	if(!s.IsSaving()) {
++		UpdateRegion(true);
++	}
++}
++
++optional<SaveStateCompatInfo> NesConsole::ValidateSaveStateCompatibility(Serializer& s, ConsoleType stateConsoleType)
++{
++	if(_vsSubConsole && !s.ContainsPrefix("vsSubConsole")) {
++		//Only allow loading VS DualSystem save states when a VS DualSystem game is loaded
++		return SaveStateCompatInfo { false };
++	}
++
++	return {};
++}
++
++void NesConsole::Reset()
++{
++	_memoryManager->Reset(true);
++
++	_ppu->Reset(true);
++	_apu->Reset(true);
++	_cpu->Reset(true, _region);
++	_controlManager->Reset(true);
++	_mixer->Reset();
++	if(_vsSubConsole) {
++		_vsSubConsole->Reset();
++	}
++	_mapper->OnAfterResetPowerOn();
++	if(_mapper->GetEpsm()) {
++		_mapper->GetEpsm()->Reset();
++	}
++}
++
++LoadRomResult NesConsole::LoadRom(VirtualFile& romFile)
++{
++	RomData romData;
++
++	LoadHdPack(romFile);
++
++	LoadRomResult result = LoadRomResult::UnknownType;
++	unique_ptr<BaseMapper> mapper = MapperFactory::InitializeFromFile(this, romFile, romData, result);
++	if(mapper) {
++		if(!_vsMainConsole && romData.Info.VsType == VsSystemType::VsDualSystem) {
++			//Create 2nd console (sub) dualsystem games
++			_vsSubConsole.reset(new NesConsole(_emu));
++			_vsSubConsole->_vsMainConsole = this;
++			_emu->SetDebuggerDisabled(true);
++			result = _vsSubConsole->LoadRom(romFile);
++			_emu->SetDebuggerDisabled(false);
++			if(result != LoadRomResult::Success) {
++				return result;
++			}
++		}
++
++		if(GetNesConfig().AutoConfigureInput && romData.Info.InputType != GameInputType::Unspecified) {
++			//Auto-configure the inputs (if option is enabled)
++			InitializeInputDevices(romData.Info.InputType, romData.Info.System);
++		}
++
++		_mapper.swap(mapper);
++		_mixer.reset(new NesSoundMixer(this));
++		_memoryManager.reset(new NesMemoryManager(this, _mapper.get()));
++		_cpu.reset(new NesCpu(this));
++		_apu.reset(new NesApu(this));
++
++		if(romData.Info.System == GameSystem::VsSystem) {
++			_controlManager.reset(new VsControlManager(this));
++		} else {
++			_controlManager.reset(new NesControlManager(this));
++		}
++
++		if(_hdData) {
++			_ppu.reset(new HdNesPpu(this, _hdData.get()));
++		} else if(dynamic_cast<NsfMapper*>(_mapper.get())) {
++			//Disable most of the PPU for NSFs
++			_ppu.reset(new NsfPpu(this));
++		} else {
++			_ppu.reset(new DefaultNesPpu(this));
++		}
++
++		_mapper->InitSpecificMapper(romData);
++
++		if(_mapper->GetEpsm()) {
++			_memoryManager->RegisterIODevice(_mapper->GetEpsm());
++		}
++		_memoryManager->RegisterIODevice(_ppu.get());
++		_memoryManager->RegisterIODevice(_apu.get());
++		_memoryManager->RegisterIODevice(_controlManager.get());
++		_memoryManager->RegisterIODevice(_mapper.get());
++
++		if(_hdData) {
++			_hdAudioDevice.reset(new HdAudioDevice(_emu, _hdData.get()));
++			_memoryManager->RegisterIODevice(_hdAudioDevice.get());
++		} else {
++			_hdAudioDevice.reset();
++		}
++
++		UpdateRegion();
++
++		_mixer->Reset();
++
++		_ppu->Reset(false);
++		_apu->Reset(false);
++		_memoryManager->Reset(false);
++		_controlManager->Reset(false);
++		_cpu->Reset(false, _region);
++		_mapper->OnAfterResetPowerOn();
++	}
++	return result;
++}
++
++void NesConsole::LoadHdPack(VirtualFile& romFile)
++{
++	_hdData.reset();
++	if(GetNesConfig().EnableHdPacks) {
++		_hdData.reset(new HdPackData());
++		if(!HdPackLoader::LoadHdNesPack(romFile, *_hdData.get())) {
++			_hdData.reset();
++		} else {
++			auto result = _hdData->PatchesByHash.find(romFile.GetSha1Hash());
++			if(result != _hdData->PatchesByHash.end()) {
++				VirtualFile patchFile = result->second;
++				romFile.ApplyPatch(patchFile);
++			}
++
++			shared_ptr<HdPackData> data = _hdData.lock();
++			if(data) {
++				thread asyncLoadData([data]() {
++					data->LoadAsync();
++				});
++				asyncLoadData.detach();
++			}
++		}
++	}
++}
++
++void NesConsole::UpdateRegion(bool forceUpdate)
++{
++	ConsoleRegion region = GetNesConfig().Region;
++	if(region == ConsoleRegion::Auto) {
++		switch(_mapper->GetRomInfo().System) {
++			case GameSystem::NesPal: region = ConsoleRegion::Pal; break;
++			case GameSystem::Dendy: region = ConsoleRegion::Dendy; break;
++			default: region = ConsoleRegion::Ntsc; break;
++		}
++	}
++
++	if(_vsSubConsole) {
++		_vsSubConsole->UpdateRegion(forceUpdate);
++	}
++
++	if(_region != region || forceUpdate) {
++		_region = region;
++
++		_cpu->SetMasterClockDivider(_region);
++		_mapper->SetRegion(_region);
++		_ppu->UpdateTimings(_region);
++		_apu->SetRegion(_region);
++		_mixer->SetRegion(_region);
++	}
++}
++void NesConsole::RunFrame()
++{
++	if(_vsSubConsole) {
++		InternalRunFrame<true>();
++	} else {
++		InternalRunFrame<false>();
++	}
++}
++
++template<bool isDualSystem>
++void NesConsole::InternalRunFrame()
++{
++	UpdateRegion();
++
++	uint32_t frame = _ppu->GetFrameCount();
++
++	if(_nextFrameOverclockDisabled) {
++		//Disable overclocking for the next frame
++		//This is used by the DMC when a sample is playing
++		_ppu->UpdateTimings(_region, false);
++		_nextFrameOverclockDisabled = false;
++	}
++
++	while(frame == _ppu->GetFrameCount()) {
++		_cpu->Exec();
++		if constexpr(isDualSystem) {
++			RunVsSubConsole();
++		}
++	}
++
++	_mapper->EndFrame();
++	_apu->EndFrame();
++
++	if(NesOracleHooksInstance) {
++		NesOracleHooksInstance->OnFrameEnd();
++	}
++
++	if(!_nextFrameOverclockDisabled) {
++		//Re-update timings to allow overclocking
++		_ppu->UpdateTimings(_region, true);
++	}
++}
++
++void NesConsole::RunVsSubConsole()
++{
++	_emu->SetDebuggerDisabled(true);
++	int64_t cycleGap;
++	while(true) {
++		//Run the sub console until it catches up to the main CPU
++		cycleGap = (int64_t)(_cpu->GetCycleCount() - _vsSubConsole->_cpu->GetCycleCount());
++		if(cycleGap > 5 || _ppu->GetFrameCount() > _vsSubConsole->_ppu->GetFrameCount()) {
++			_vsSubConsole->_cpu->Exec();
++		} else {
++			break;
++		}
++	}
++	_emu->SetDebuggerDisabled(false);
++}
++
++void NesConsole::SetNextFrameOverclockStatus(bool disabled)
++{
++	//Disable overclocking for the next frame
++	//This is used by the DMC when a sample is playing
++	_nextFrameOverclockDisabled = disabled;
++}
++
++BaseControlManager* NesConsole::GetControlManager()
++{
++	return _controlManager.get();
++}
++
++double NesConsole::GetFps()
++{
++	UpdateRegion();
++	if(_region == ConsoleRegion::Ntsc) {
++		return 60.0988118623484;
++	} else {
++		return 50.0069789081886;
++	}
++}
++
++uint32_t NesConsole::GetFrameCount()
++{
++	return _ppu->GetFrameCount();
++}
++
++PpuFrameInfo NesConsole::GetPpuFrame()
++{
++	PpuFrameInfo frame;
++	frame.FrameBuffer = (uint8_t*)_ppu->GetScreenBuffer(false);
++	frame.Width = NesConstants::ScreenWidth;
++	frame.Height = NesConstants::ScreenHeight;
++	frame.FrameBufferSize = frame.Width * frame.Height * sizeof(uint16_t);
++	frame.FrameCount = _ppu->GetFrameCount();
++	frame.FirstScanline = -1;
++	frame.ScanlineCount = _ppu->GetScanlineCount();
++	frame.CycleCount = 341;
++	return frame;
++}
++
++ConsoleType NesConsole::GetConsoleType()
++{
++	return ConsoleType::Nes;
++}
++
++ConsoleRegion NesConsole::GetRegion()
++{
++	return _region;
++}
++
++vector<CpuType> NesConsole::GetCpuTypes()
++{
++	return { CpuType::Nes };
++}
++
++AddressInfo NesConsole::GetAbsoluteAddress(AddressInfo& relAddress)
++{
++	if(relAddress.Type == MemoryType::NesMemory) {
++		return _mapper->GetAbsoluteAddress(relAddress.Address);
++	} else {
++		return _mapper->GetPpuAbsoluteAddress(relAddress.Address);
++	}
++}
++
++AddressInfo NesConsole::GetRelativeAddress(AddressInfo& absAddress, CpuType cpuType)
++{
++	return _mapper->GetRelativeAddress(absAddress);
++}
++
++void NesConsole::GetConsoleState(BaseState& baseState, ConsoleType consoleType)
++{
++	NesState& state = (NesState&)baseState;
++
++	state.ClockRate = GetMasterClockRate();
++	state.Cpu = _cpu->GetState();
++	_ppu->GetState(state.Ppu);
++	state.Cartridge = _mapper->GetState();
++	state.Apu = _apu->GetState();
++}
++
++uint64_t NesConsole::GetMasterClock()
++{
++	return _cpu->GetCycleCount();
++}
++
++uint32_t NesConsole::GetMasterClockRate()
++{
++	return NesConstants::GetClockRate(_region);
++}
++
++void NesConsole::SaveBattery()
++{
++	if(_mapper) {
++		_mapper->SaveBattery();
++	}
++}
++
++ShortcutState NesConsole::IsShortcutAllowed(EmulatorShortcut shortcut, uint32_t shortcutParam)
++{
++	bool isRunning = _emu->IsRunning();
++	bool isNetplayClient = _emu->GetGameClient()->Connected();
++	bool isMoviePlaying = _emu->GetMovieManager()->Playing();
++	RomFormat romFormat = GetRomFormat();
++
++	switch(shortcut) {
++		case EmulatorShortcut::FdsEjectDisk:
++		case EmulatorShortcut::FdsInsertNextDisk:
++		case EmulatorShortcut::FdsSwitchDiskSide:
++			return (ShortcutState)(isRunning && !isNetplayClient && !isMoviePlaying && romFormat == RomFormat::Fds);
++
++		case EmulatorShortcut::FdsInsertDiskNumber:
++			if(isRunning && !isNetplayClient && !isMoviePlaying && romFormat == RomFormat::Fds) {
++				Fds* fds = dynamic_cast<Fds*>(_mapper.get());
++				return (ShortcutState)(fds && shortcutParam < fds->GetSideCount());
++			}
++			return ShortcutState::Disabled;
++
++		case EmulatorShortcut::VsInsertCoin1:
++		case EmulatorShortcut::VsInsertCoin2:
++		case EmulatorShortcut::VsServiceButton:
++			return (ShortcutState)(isRunning && !isNetplayClient && !isMoviePlaying && (romFormat == RomFormat::VsSystem || romFormat == RomFormat::VsDualSystem));
++
++		case EmulatorShortcut::VsInsertCoin3:
++		case EmulatorShortcut::VsInsertCoin4:
++		case EmulatorShortcut::VsServiceButton2:
++			return (ShortcutState)(isRunning && !isNetplayClient && !isMoviePlaying && romFormat == RomFormat::VsDualSystem);
++	}
++
++	return ShortcutState::Default;
++}
++
++BaseVideoFilter* NesConsole::GetVideoFilter(bool getDefaultFilter)
++{
++	if(getDefaultFilter || GetRomFormat() == RomFormat::Nsf) {
++		return new NesDefaultVideoFilter(_emu);
++	} else if(_hdData && !_hdPackBuilder) {
++		return new HdVideoFilter(this, _emu, _hdData.get());
++	} else {
++		VideoFilterType filterType = _emu->GetSettings()->GetVideoConfig().VideoFilter;
++
++		switch(filterType) {
++			case VideoFilterType::NtscBlargg: return new NesNtscFilter(_emu);
++			case VideoFilterType::NtscBisqwit: return new BisqwitNtscFilter(_emu);
++			default: return new NesDefaultVideoFilter(_emu);
++		}
++	}
++}
++
++string NesConsole::GetHash(HashType hashType)
++{
++	if(hashType == HashType::Sha1Cheat) {
++		ConsoleMemoryInfo prgRom = _emu->GetMemory(MemoryType::NesPrgRom);
++		if(prgRom.Size && prgRom.Memory) {
++			return SHA1::GetHash((uint8_t*)prgRom.Memory, prgRom.Size);
++		}
++	}
++
++	return "";
++}
++
++RomFormat NesConsole::GetRomFormat()
++{
++	return _mapper->GetRomInfo().Format;
++}
++
++AudioTrackInfo NesConsole::GetAudioTrackInfo()
++{
++	NsfMapper* nsfMapper = dynamic_cast<NsfMapper*>(_mapper.get());
++	if(nsfMapper) {
++		return nsfMapper->GetAudioTrackInfo();
++	}
++	return {};
++}
++
++void NesConsole::ProcessAudioPlayerAction(AudioPlayerActionParams p)
++{
++	NsfMapper* nsfMapper = dynamic_cast<NsfMapper*>(_mapper.get());
++	if(nsfMapper) {
++		return nsfMapper->ProcessAudioPlayerAction(p);
++	}
++}
++
++uint8_t NesConsole::DebugRead(uint16_t addr)
++{
++	return _memoryManager->DebugRead(addr);
++}
++
++void NesConsole::DebugWrite(uint16_t addr, uint8_t value, bool disableSideEffects)
++{
++	_memoryManager->DebugWrite(addr, value, disableSideEffects);
++}
++
++uint8_t NesConsole::DebugReadVram(uint16_t addr)
++{
++	if(addr >= 0x3F00) {
++		return _ppu->ReadPaletteRam(addr);
++	} else {
++		return _mapper->DebugReadVram(addr);
++	}
++}
++
++void NesConsole::DebugWriteVram(uint16_t addr, uint8_t value)
++{
++	if(addr >= 0x3F00) {
++		_ppu->WritePaletteRam(addr, value);
++	} else {
++		_mapper->DebugWriteVram(addr, value);
++	}
++}
++
++void NesConsole::InitializeInputDevices(GameInputType inputType, GameSystem system)
++{
++	ControllerType port1 = ControllerType::NesController;
++	ControllerType port2 = ControllerType::NesController;
++	ControllerType expDevice = ControllerType::None;
++
++	auto log = [](string text) {
++		MessageManager::Log(text);
++	};
++
++	bool isFamicom = (system == GameSystem::Famicom || system == GameSystem::FDS || system == GameSystem::Dendy);
++
++	if(inputType == GameInputType::VsZapper) {
++		//VS Duck Hunt, etc. need the zapper in the first port
++		log("[Input] VS Zapper connected");
++		port1 = ControllerType::NesZapper;
++	} else if(inputType == GameInputType::Zapper1) {
++		log("[Input] Zapper connected ($4017)");
++		if(isFamicom) {
++			expDevice = ControllerType::FamicomZapper;
++		} else {
++			port2 = ControllerType::NesZapper;
++		}
++	} else if(inputType == GameInputType::Zapper2) {
++		log("[Input] Zapper connected ($4016)");
++		port1 = ControllerType::NesZapper;
++	} else if(inputType == GameInputType::FourScore) {
++		log("[Input] Four Score connected");
++		port1 = ControllerType::FourScore;
++		port2 = ControllerType::FourScore;
++	} else if(inputType == GameInputType::FourPlayerAdapter) {
++		log("[Input] Simple Four player adapter connected");
++		expDevice = ControllerType::TwoPlayerAdapter;
++	} else if(inputType == GameInputType::EightPlayers) {
++		log("[Input] Four Score + Hori Four player adapter connected");
++		port1 = ControllerType::FourScore;
++		port2 = ControllerType::FourScore;
++		expDevice = ControllerType::FourPlayerAdapter;
++	} else if(inputType == GameInputType::ArkanoidControllerFamicom || inputType == GameInputType::DoubleArkanoidController) {
++		log("[Input] Arkanoid controller (Famicom) connected");
++		expDevice = ControllerType::FamicomArkanoidController;
++	} else if(inputType == GameInputType::ArkanoidControllerNes) {
++		log("[Input] Arkanoid controller (NES) connected");
++		port2 = ControllerType::NesArkanoidController;
++	} else if(inputType == GameInputType::OekaKidsTablet) {
++		log("[Input] Oeka Kids Tablet connected");
++		expDevice = ControllerType::OekaKidsTablet;
++	} else if(inputType == GameInputType::KonamiHyperShot) {
++		log("[Input] Konami Hyper Shot connected");
++		expDevice = ControllerType::KonamiHyperShot;
++	} else if(inputType == GameInputType::FamilyBasicKeyboard) {
++		log("[Input] Family Basic Keyboard connected");
++		expDevice = ControllerType::FamilyBasicKeyboard;
++	} else if(inputType == GameInputType::PartyTap) {
++		log("[Input] Party Tap connected");
++		expDevice = ControllerType::PartyTap;
++	} else if(inputType == GameInputType::PachinkoController) {
++		log("[Input] Pachinko controller connected");
++		expDevice = ControllerType::Pachinko;
++	} else if(inputType == GameInputType::ExcitingBoxing) {
++		log("[Input] Exciting Boxing controller connected");
++		expDevice = ControllerType::ExcitingBoxing;
++	} else if(inputType == GameInputType::SuborKeyboardMouse1) {
++		log("[Input] Subor mouse connected");
++		log("[Input] Subor keyboard connected");
++		expDevice = ControllerType::SuborKeyboard;
++		port2 = ControllerType::SuborMouse;
++	} else if(inputType == GameInputType::JissenMahjong) {
++		log("[Input] Jissen Mahjong controller connected");
++		expDevice = ControllerType::JissenMahjong;
++	} else if(inputType == GameInputType::BarcodeBattler) {
++		log("[Input] Barcode Battler barcode reader connected");
++		expDevice = ControllerType::BarcodeBattler;
++	} else if(inputType == GameInputType::BandaiHypershot) {
++		log("[Input] Bandai Hyper Shot gun connected");
++		expDevice = ControllerType::BandaiHyperShot;
++	} else if(inputType == GameInputType::BattleBox) {
++		log("[Input] Battle Box connected");
++		expDevice = ControllerType::BattleBox;
++	} else if(inputType == GameInputType::TurboFile) {
++		log("[Input] Ascii Turbo File connected");
++		expDevice = ControllerType::AsciiTurboFile;
++	} else if(inputType == GameInputType::FamilyTrainerSideA) {
++		log("[Input] Family Trainer mat connected (Side A)");
++		expDevice = ControllerType::FamilyTrainerMatSideA;
++	} else if(inputType == GameInputType::FamilyTrainerSideB) {
++		log("[Input] Family Trainer mat connected (Side B)");
++		expDevice = ControllerType::FamilyTrainerMatSideB;
++	} else if(inputType == GameInputType::PowerPadSideA) {
++		log("[Input] Power Pad connected (Side A)");
++		port2 = ControllerType::PowerPadSideA;
++	} else if(inputType == GameInputType::PowerPadSideB) {
++		log("[Input] Power Pad connected (Side B)");
++		port2 = ControllerType::PowerPadSideB;
++	} else if(inputType == GameInputType::SnesControllers) {
++		log("[Input] 2 SNES controllers connected");
++		port1 = ControllerType::SnesController;
++		port2 = ControllerType::SnesController;
++	} else if(inputType == GameInputType::SnesMouse1) {
++		log("[Input] SNES mouse connected ($4016)");
++		port1 = ControllerType::SnesMouse;
++	} else if(inputType == GameInputType::SnesMouse2) {
++		log("[Input] SNES mouse connected ($4017)");
++		port2 = ControllerType::SnesMouse;
++	} else if(inputType == GameInputType::FcnsController) {
++		log("[Input] FCNS controller connected");
++		expDevice = ControllerType::FcnsController;
++	} else if(inputType == GameInputType::HoriTrack) {
++		log("[Input] Hori Track connected");
++		expDevice = ControllerType::HoriTrack;
++	} else {
++		log("[Input] 2 NES controllers connected");
++	}
++
++	NesConfig& cfg = GetNesConfig();
++	cfg.Port1.Type = port1;
++	cfg.Port2.Type = port2;
++	cfg.ExpPort.Type = expDevice;
++
++	if(port1 == ControllerType::FourScore) {
++		cfg.Port1SubPorts[0].Type = ControllerType::NesController;
++		cfg.Port1SubPorts[1].Type = ControllerType::NesController;
++		cfg.Port1SubPorts[2].Type = ControllerType::NesController;
++		cfg.Port1SubPorts[3].Type = ControllerType::NesController;
++	} else if(expDevice == ControllerType::TwoPlayerAdapter) {
++		cfg.ExpPortSubPorts[0].Type = ControllerType::NesController;
++		cfg.ExpPortSubPorts[1].Type = ControllerType::NesController;
++	}
++	_emu->GetNotificationManager()->SendNotification(ConsoleNotificationType::RequestConfigChange);
++}
++
++void NesConsole::ProcessCheatCode(InternalCheatCode& code, uint32_t addr, uint8_t& value)
++{
++	if(code.Type == CheatType::NesGameGenie && addr >= 0xC020) {
++		if(GetNesConfig().DisableGameGenieBusConflicts || _mapper->HasDefaultWorkRam()) {
++			return;
++		}
++
++		AddressInfo absAddr = _mapper->GetAbsoluteAddress(addr - 0x8000);
++		if(absAddr.Address >= 0) {
++			//Game Genie causes a bus conflict when the cartridge maps anything below $8000
++			//Only processed when addr >= $C020 because the mapper implementation never maps anything below $4020
++			value &= _mapper->DebugReadRam(addr - 0x8000);
++		}
++	}
++}
++
++void NesConsole::InitializeRam(void* data, uint32_t length)
++{
++	EmuSettings* settings = _emu->GetSettings();
++	settings->InitializeRam(settings->GetNesConfig().RamPowerOnState, data, length);
++}
++
++DipSwitchInfo NesConsole::GetDipSwitchInfo()
++{
++	DipSwitchInfo info = {};
++	info.DatabaseId = _mapper->GetRomInfo().Hash.PrgCrc32;
++
++	switch(GetRomFormat()) {
++		case RomFormat::VsSystem: info.DipSwitchCount = 8; break;
++		case RomFormat::VsDualSystem: info.DipSwitchCount = 16; break;
++		default: info.DipSwitchCount = _mapper->GetMapperDipSwitchCount(); break;
++	}
++
++	return info;
++}
++
++void NesConsole::ProcessNotification(ConsoleNotificationType type, void* parameter)
++{
++	if(type == ConsoleNotificationType::ExecuteShortcut) {
++		ExecuteShortcutParams* params = (ExecuteShortcutParams*)parameter;
++		switch(params->Shortcut) {
++			default: break;
++			case EmulatorShortcut::StartRecordHdPack: StartRecordingHdPack(*(HdPackBuilderOptions*)params->ParamPtr); break;
++			case EmulatorShortcut::StopRecordHdPack: StopRecordingHdPack(); break;
++		}
++	}
++}
++
++void NesConsole::StartRecordingHdPack(HdPackBuilderOptions options)
++{
++	auto lock = _emu->AcquireLock();
++
++	_emu->GetVideoDecoder()->WaitForAsyncFrameDecode();
++
++	std::stringstream saveState;
++	_emu->Serialize(saveState, false, 0);
++
++	_hdPackBuilder.reset();
++	_hdPackBuilder.reset(new HdPackBuilder(_emu, _ppu->GetPpuModel(), !_mapper->HasChrRom(), options));
++
++	_memoryManager->UnregisterIODevice(_ppu.get());
++	_ppu.reset(new HdBuilderPpu(this, _hdPackBuilder.get(), options.ChrRamBankSize));
++	_memoryManager->RegisterIODevice(_ppu.get());
++
++	_emu->Deserialize(saveState, SaveStateManager::FileFormatVersion, false);
++	_emu->GetSoundMixer()->StopAudio();
++
++	_emu->GetVideoDecoder()->ForceFilterUpdate();
++}
++
++void NesConsole::StopRecordingHdPack()
++{
++	if(_hdPackBuilder) {
++		auto lock = _emu->AcquireLock();
++
++		_emu->GetVideoDecoder()->WaitForAsyncFrameDecode();
++
++		std::stringstream saveState;
++		_emu->Serialize(saveState, false, 0);
++
++		_memoryManager->UnregisterIODevice(_ppu.get());
++		if(_hdData) {
++			_ppu.reset(new HdNesPpu(this, _hdData.get()));
++		} else {
++			_ppu.reset(new DefaultNesPpu(this));
++		}
++		_memoryManager->RegisterIODevice(_ppu.get());
++		_hdPackBuilder.reset();
++
++		_emu->Deserialize(saveState, SaveStateManager::FileFormatVersion, false);
++		_emu->GetSoundMixer()->StopAudio();
++		_emu->GetVideoDecoder()->ForceFilterUpdate();
++	}
++}
+--- a/Core/NES/NesCpu.cpp
++++ b/Core/NES/NesCpu.cpp
+@@ -1,613 +1,618 @@
+-#include "pch.h"
+-#include <random>
+-#include <assert.h>
+-#include "Utilities/Serializer.h"
+-#include "Debugger/Debugger.h"
+-#include "NES/NesCpu.h"
+-#include "NES/NesPpu.h"
+-#include "NES/APU/NesApu.h"
+-#include "NES/NesMemoryManager.h"
+-#include "NES/NesControlManager.h"
+-#include "NES/NesConsole.h"
+-#include "NES/NesTypes.h"
+-#include "Shared/MessageManager.h"
+-#include "Shared/EmuSettings.h"
+-#include "Shared/Emulator.h"
+-#include "Shared/MemoryOperationType.h"
+-
+-NesCpu::NesCpu(NesConsole* console)
+-{
+-	_emu = console->GetEmulator();
+-	_console = console;
+-	_memoryManager = _console->GetMemoryManager();
+-
+-	// clang-format off
+-	Func opTable[] = { 
+-	//	0					1					2					3					4					5					6							7					8					9					A							B					C							D					E							F
+-		&NesCpu::BRK,	&NesCpu::ORA,	&NesCpu::HLT,	&NesCpu::SLO,	&NesCpu::NOP,	&NesCpu::ORA,	&NesCpu::ASL_Memory,	&NesCpu::SLO,	&NesCpu::PHP,	&NesCpu::ORA,	&NesCpu::ASL_Acc,		&NesCpu::AAC,	&NesCpu::NOP,			&NesCpu::ORA,	&NesCpu::ASL_Memory,	&NesCpu::SLO, //0
+-		&NesCpu::BPL,	&NesCpu::ORA,	&NesCpu::HLT,	&NesCpu::SLO,	&NesCpu::NOP,	&NesCpu::ORA,	&NesCpu::ASL_Memory,	&NesCpu::SLO,	&NesCpu::CLC,	&NesCpu::ORA,	&NesCpu::NOP,			&NesCpu::SLO,	&NesCpu::NOP,			&NesCpu::ORA,	&NesCpu::ASL_Memory,	&NesCpu::SLO, //1
+-		&NesCpu::JSR,	&NesCpu::AND,	&NesCpu::HLT,	&NesCpu::RLA,	&NesCpu::BIT,	&NesCpu::AND,	&NesCpu::ROL_Memory,	&NesCpu::RLA,	&NesCpu::PLP,	&NesCpu::AND,	&NesCpu::ROL_Acc,		&NesCpu::AAC,	&NesCpu::BIT,			&NesCpu::AND,	&NesCpu::ROL_Memory,	&NesCpu::RLA, //2
+-		&NesCpu::BMI,	&NesCpu::AND,	&NesCpu::HLT,	&NesCpu::RLA,	&NesCpu::NOP,	&NesCpu::AND,	&NesCpu::ROL_Memory,	&NesCpu::RLA,	&NesCpu::SEC,	&NesCpu::AND,	&NesCpu::NOP,			&NesCpu::RLA,	&NesCpu::NOP,			&NesCpu::AND,	&NesCpu::ROL_Memory,	&NesCpu::RLA, //3
+-		&NesCpu::RTI,	&NesCpu::EOR,	&NesCpu::HLT,	&NesCpu::SRE,	&NesCpu::NOP,	&NesCpu::EOR,	&NesCpu::LSR_Memory,	&NesCpu::SRE,	&NesCpu::PHA,	&NesCpu::EOR,	&NesCpu::LSR_Acc,		&NesCpu::ASR,	&NesCpu::JMP_Abs,		&NesCpu::EOR,	&NesCpu::LSR_Memory,	&NesCpu::SRE, //4
+-		&NesCpu::BVC,	&NesCpu::EOR,	&NesCpu::HLT,	&NesCpu::SRE,	&NesCpu::NOP,	&NesCpu::EOR,	&NesCpu::LSR_Memory,	&NesCpu::SRE,	&NesCpu::CLI,	&NesCpu::EOR,	&NesCpu::NOP,			&NesCpu::SRE,	&NesCpu::NOP,			&NesCpu::EOR,	&NesCpu::LSR_Memory,	&NesCpu::SRE, //5
+-		&NesCpu::RTS,	&NesCpu::ADC,	&NesCpu::HLT,	&NesCpu::RRA,	&NesCpu::NOP,	&NesCpu::ADC,	&NesCpu::ROR_Memory,	&NesCpu::RRA,	&NesCpu::PLA,	&NesCpu::ADC,	&NesCpu::ROR_Acc,		&NesCpu::ARR,	&NesCpu::JMP_Ind,		&NesCpu::ADC,	&NesCpu::ROR_Memory,	&NesCpu::RRA, //6
+-		&NesCpu::BVS,	&NesCpu::ADC,	&NesCpu::HLT,	&NesCpu::RRA,	&NesCpu::NOP,	&NesCpu::ADC,	&NesCpu::ROR_Memory,	&NesCpu::RRA,	&NesCpu::SEI,	&NesCpu::ADC,	&NesCpu::NOP,			&NesCpu::RRA,	&NesCpu::NOP,			&NesCpu::ADC,	&NesCpu::ROR_Memory,	&NesCpu::RRA, //7
+-		&NesCpu::NOP,	&NesCpu::STA,	&NesCpu::NOP,	&NesCpu::SAX,	&NesCpu::STY,	&NesCpu::STA,	&NesCpu::STX,			&NesCpu::SAX,	&NesCpu::DEY,	&NesCpu::NOP,	&NesCpu::TXA,			&NesCpu::ANE,	&NesCpu::STY,			&NesCpu::STA,	&NesCpu::STX,			&NesCpu::SAX, //8
+-		&NesCpu::BCC,	&NesCpu::STA,	&NesCpu::HLT,	&NesCpu::SHAZ,	&NesCpu::STY,	&NesCpu::STA,	&NesCpu::STX,			&NesCpu::SAX,	&NesCpu::TYA,	&NesCpu::STA,	&NesCpu::TXS,			&NesCpu::TAS,	&NesCpu::SHY,			&NesCpu::STA,	&NesCpu::SHX,			&NesCpu::SHAA,//9
+-		&NesCpu::LDY,	&NesCpu::LDA,	&NesCpu::LDX,	&NesCpu::LAX,	&NesCpu::LDY,	&NesCpu::LDA,	&NesCpu::LDX,			&NesCpu::LAX,	&NesCpu::TAY,	&NesCpu::LDA,	&NesCpu::TAX,			&NesCpu::ATX,	&NesCpu::LDY,			&NesCpu::LDA,	&NesCpu::LDX,			&NesCpu::LAX, //A
+-		&NesCpu::BCS,	&NesCpu::LDA,	&NesCpu::HLT,	&NesCpu::LAX,	&NesCpu::LDY,	&NesCpu::LDA,	&NesCpu::LDX,			&NesCpu::LAX,	&NesCpu::CLV,	&NesCpu::LDA,	&NesCpu::TSX,			&NesCpu::LAS,	&NesCpu::LDY,			&NesCpu::LDA,	&NesCpu::LDX,			&NesCpu::LAX, //B
+-		&NesCpu::CPY,	&NesCpu::CPA,	&NesCpu::NOP,	&NesCpu::DCP,	&NesCpu::CPY,	&NesCpu::CPA,	&NesCpu::DEC,			&NesCpu::DCP,	&NesCpu::INY,	&NesCpu::CPA,	&NesCpu::DEX,			&NesCpu::AXS,	&NesCpu::CPY,			&NesCpu::CPA,	&NesCpu::DEC,			&NesCpu::DCP, //C
+-		&NesCpu::BNE,	&NesCpu::CPA,	&NesCpu::HLT,	&NesCpu::DCP,	&NesCpu::NOP,	&NesCpu::CPA,	&NesCpu::DEC,			&NesCpu::DCP,	&NesCpu::CLD,	&NesCpu::CPA,	&NesCpu::NOP,			&NesCpu::DCP,	&NesCpu::NOP,			&NesCpu::CPA,	&NesCpu::DEC,			&NesCpu::DCP, //D
+-		&NesCpu::CPX,	&NesCpu::SBC,	&NesCpu::NOP,	&NesCpu::ISB,	&NesCpu::CPX,	&NesCpu::SBC,	&NesCpu::INC,			&NesCpu::ISB,	&NesCpu::INX,	&NesCpu::SBC,	&NesCpu::NOP,			&NesCpu::SBC,	&NesCpu::CPX,			&NesCpu::SBC,	&NesCpu::INC,			&NesCpu::ISB, //E
+-		&NesCpu::BEQ,	&NesCpu::SBC,	&NesCpu::HLT,	&NesCpu::ISB,	&NesCpu::NOP,	&NesCpu::SBC,	&NesCpu::INC,			&NesCpu::ISB,	&NesCpu::SED,	&NesCpu::SBC,	&NesCpu::NOP,			&NesCpu::ISB,	&NesCpu::NOP,			&NesCpu::SBC,	&NesCpu::INC,			&NesCpu::ISB  //F
+-	};
+-
+-	typedef NesAddrMode M;
+-	NesAddrMode addrMode[] = {
+-	//	0			1				2			3				4				5				6				7				8			9			A			B			C			D			E			F
+-		M::Imp,	M::IndX,		M::None,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Acc,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//0
+-		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//1
+-		M::Other,M::IndX,		M::None,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Acc,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//2
+-		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//3
+-		M::Imp,	M::IndX,		M::None,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Acc,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//4
+-		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//5
+-		M::Imp,	M::IndX,		M::None,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Acc,	M::Imm,	M::Ind,	M::Abs,	M::Abs,	M::Abs,	//6
+-		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//7
+-		M::Imm,	M::IndX,		M::Imm,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Imp,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//8
+-		M::Rel,	M::IndYW,	M::None,	M::Other,	M::ZeroX,	M::ZeroX,	M::ZeroY,	M::ZeroY,	M::Imp,	M::AbsYW,M::Imp,	M::Other,M::Other,M::AbsXW,M::Other,M::Other,//9
+-		M::Imm,	M::IndX,		M::Imm,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Imp,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//A
+-		M::Rel,	M::IndY,		M::None,	M::IndY,		M::ZeroX,	M::ZeroX,	M::ZeroY,	M::ZeroY,	M::Imp,	M::AbsY,	M::Imp,	M::AbsY,	M::AbsX,	M::AbsX,	M::AbsY,	M::AbsY,	//B
+-		M::Imm,	M::IndX,		M::Imm,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Imp,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//C
+-		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//D
+-		M::Imm,	M::IndX,		M::Imm,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Imp,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//E
+-		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//F
+-	};
+-	// clang-format on
+-
+-	memcpy(_opTable, opTable, sizeof(opTable));
+-	memcpy(_addrMode, addrMode, sizeof(addrMode));
+-
+-	_instAddrMode = NesAddrMode::None;
+-	_state = {};
+-	_operand = 0;
+-	_spriteDmaTransfer = false;
+-	_spriteDmaOffset = 0;
+-	_needHalt = false;
+-	_ppuOffset = 0;
+-	_startClockCount = 6;
+-	_endClockCount = 6;
+-	_masterClock = 0;
+-	_dmcDmaRunning = false;
+-	_cpuWrite = false;
+-	_irqMask = 0;
+-	_state = {};
+-	_prevRunIrq = false;
+-	_runIrq = false;
+-}
+-
+-void NesCpu::Reset(bool softReset, ConsoleRegion region)
+-{
+-	_state.NmiFlag = false;
+-	_state.IrqFlag = 0;
+-
+-	_spriteDmaTransfer = false;
+-	_spriteDmaOffset = 0;
+-	_needHalt = false;
+-	_dmcDmaRunning = false;
+-	_abortDmcDma = false;
+-	_isDmcDmaRead = false;
+-	_cpuWrite = false;
+-	_crashed = false;
+-
+-	//Use _memoryManager->Read() directly to prevent clocking the PPU/APU when setting PC at reset
+-	_state.PC = _memoryManager->Read(NesCpu::ResetVector) | _memoryManager->Read(NesCpu::ResetVector + 1) << 8;
+-
+-	if(softReset) {
+-		SetFlags(PSFlags::Interrupt);
+-		_state.SP -= 0x03;
+-	} else {
+-		//Used by NSF code to disable Frame Counter & DMC interrupts
+-		_irqMask = 0xFF;
+-
+-		_state.A = 0;
+-		_state.SP = 0xFD;
+-		_state.X = 0;
+-		_state.Y = 0;
+-		_state.PS = PSFlags::Interrupt;
+-
+-		_runIrq = false;
+-	}
+-
+-	uint8_t ppuDivider;
+-	uint8_t cpuDivider;
+-	switch(region) {
+-		default:
+-		case ConsoleRegion::Ntsc:
+-			ppuDivider = 4;
+-			cpuDivider = 12;
+-			break;
+-
+-		case ConsoleRegion::Pal:
+-			ppuDivider = 5;
+-			cpuDivider = 16;
+-			break;
+-
+-		case ConsoleRegion::Dendy:
+-			ppuDivider = 5;
+-			cpuDivider = 15;
+-			break;
+-	}
+-
+-	_state.CycleCount = (uint64_t)-1;
+-	_masterClock = 0;
+-
+-	uint8_t cpuOffset = 0;
+-	if(_console->GetNesConfig().RandomizeCpuPpuAlignment) {
+-		std::random_device rd;
+-		std::mt19937 mt(rd());
+-		std::uniform_int_distribution<> distPpu(0, ppuDivider - 1);
+-		std::uniform_int_distribution<> distCpu(0, cpuDivider - 1);
+-		_ppuOffset = distPpu(mt);
+-		cpuOffset += distCpu(mt);
+-
+-		string ppuAlignment = " PPU: " + std::to_string(_ppuOffset) + "/" + std::to_string(ppuDivider - 1);
+-		string cpuAlignment = " CPU: " + std::to_string(cpuOffset) + "/" + std::to_string(cpuDivider - 1);
+-		MessageManager::Log("CPU/PPU alignment -" + ppuAlignment + cpuAlignment);
+-	} else {
+-		_ppuOffset = 1;
+-		cpuOffset = 0;
+-	}
+-
+-	_masterClock += cpuDivider + cpuOffset;
+-
+-	//The CPU takes 8 cycles before it starts executing the ROM's code after a reset/power up
+-	for(int i = 0; i < 8; i++) {
+-		StartCpuCycle(true);
+-		EndCpuCycle(true);
+-	}
+-}
+-
+-void NesCpu::Exec()
+-{
+-#ifndef DUMMYCPU
+-	_emu->ProcessInstruction<CpuType::Nes>();
+-#endif
+-
+-	uint8_t opCode = GetOPCode();
+-	_instAddrMode = _addrMode[opCode];
+-	_operand = FetchOperand();
+-	(this->*_opTable[opCode])();
+-
+-	if(_prevRunIrq || _prevNeedNmi) {
+-		IRQ();
+-	}
+-}
+-
+-void NesCpu::IRQ()
+-{
+-#ifndef DUMMYCPU
+-	uint16_t originalPc = PC();
+-
+-	if(_console->GetRegion() == ConsoleRegion::Pal) {
+-		//On PAL, IRQ/NMI sequence also checks for DMA on the first read
+-		ProcessPendingDma(_state.PC, MemoryOperationType::ExecOpCode);
+-	}
+-#endif
+-
+-	DummyPcRead(); //fetch opcode (and discard it - $00 (BRK) is forced into the opcode register instead)
+-	DummyPcRead(); //read next instruction byte (actually the same as above, since PC increment is suppressed. Also discarded.)
+-	Push((uint16_t)(PC()));
+-
+-	if(_needNmi) {
+-		_needNmi = false;
+-		Push((uint8_t)(PS() | PSFlags::Reserved));
+-		SetFlags(PSFlags::Interrupt);
+-
+-		SetPC(MemoryReadWord(NesCpu::NMIVector));
+-
+-#ifndef DUMMYCPU
+-		_emu->ProcessInterrupt<CpuType::Nes>(originalPc, _state.PC, true);
+-#endif
+-	} else {
+-		Push((uint8_t)(PS() | PSFlags::Reserved));
+-		SetFlags(PSFlags::Interrupt);
+-
+-		SetPC(MemoryReadWord(NesCpu::IRQVector));
+-
+-#ifndef DUMMYCPU
+-		_emu->ProcessInterrupt<CpuType::Nes>(originalPc, _state.PC, false);
+-#endif
+-	}
+-}
+-
+-void NesCpu::BRK()
+-{
+-	Push((uint16_t)(PC() + 1));
+-
+-	uint8_t flags = PS() | PSFlags::Break | PSFlags::Reserved;
+-	if(_needNmi) {
+-		_needNmi = false;
+-		Push((uint8_t)flags);
+-		SetFlags(PSFlags::Interrupt);
+-
+-		SetPC(MemoryReadWord(NesCpu::NMIVector));
+-	} else {
+-		Push((uint8_t)flags);
+-		SetFlags(PSFlags::Interrupt);
+-
+-		SetPC(MemoryReadWord(NesCpu::IRQVector));
+-	}
+-
+-	//Ensure we don't start an NMI right after running a BRK instruction (first instruction in IRQ handler must run first - needed for nmi_and_brk test)
+-	_prevNeedNmi = false;
+-}
+-
+-void NesCpu::MemoryWrite(uint16_t addr, uint8_t value, MemoryOperationType operationType)
+-{
+-#ifdef DUMMYCPU
+-	LogMemoryOperation(addr, value, operationType);
+-#else
+-	_cpuWrite = true;
+-	StartCpuCycle(false);
+-	_memoryManager->Write(addr, value, operationType);
+-	EndCpuCycle(false);
+-	_cpuWrite = false;
+-#endif
+-}
+-
+-uint8_t NesCpu::MemoryRead(uint16_t addr, MemoryOperationType operationType)
+-{
+-#ifdef DUMMYCPU
+-	uint8_t value = _memoryManager->DebugRead(addr);
+-	LogMemoryOperation(addr, value, operationType);
+-	return value;
+-#else
+-	ProcessPendingDma(addr, operationType);
+-
+-	StartCpuCycle(true);
+-	uint8_t value = _memoryManager->Read(addr, operationType);
+-	EndCpuCycle(true);
+-	return value;
+-#endif
+-}
+-
+-uint16_t NesCpu::FetchOperand()
+-{
+-	switch(_instAddrMode) {
+-		case NesAddrMode::Acc:
+-		case NesAddrMode::Imp: DummyPcRead(); return 0;
+-		case NesAddrMode::Imm:
+-		case NesAddrMode::Rel: return GetImmediate();
+-		case NesAddrMode::Zero: return GetZeroAddr();
+-		case NesAddrMode::ZeroX: return GetZeroXAddr();
+-		case NesAddrMode::ZeroY: return GetZeroYAddr();
+-		case NesAddrMode::Ind: return GetIndAddr();
+-		case NesAddrMode::IndX: return GetIndXAddr();
+-		case NesAddrMode::IndY: return GetIndYAddr(false);
+-		case NesAddrMode::IndYW: return GetIndYAddr(true);
+-		case NesAddrMode::Abs: return GetAbsAddr();
+-		case NesAddrMode::AbsX: return GetAbsXAddr(false);
+-		case NesAddrMode::AbsXW: return GetAbsXAddr(true);
+-		case NesAddrMode::AbsY: return GetAbsYAddr(false);
+-		case NesAddrMode::AbsYW: return GetAbsYAddr(true);
+-		case NesAddrMode::Other: return 0; //Do nothing, op is handled specifically
+-		default: return 0;
+-	}
+-}
+-
+-void NesCpu::EndCpuCycle(bool forRead)
+-{
+-	_masterClock += forRead ? (_endClockCount + 1) : (_endClockCount - 1);
+-	_console->GetPpu()->Run(_masterClock - _ppuOffset);
+-
+-	//"The internal signal goes high during φ1 of the cycle that follows the one where the edge is detected,
+-	//and stays high until the NMI has been handled. "
+-	_prevNeedNmi = _needNmi;
+-
+-	//"This edge detector polls the status of the NMI line during φ2 of each CPU cycle (i.e., during the
+-	//second half of each cycle) and raises an internal signal if the input goes from being high during
+-	//one cycle to being low during the next"
+-	if(!_prevNmiFlag && _state.NmiFlag) {
+-		_needNmi = true;
+-	}
+-	_prevNmiFlag = _state.NmiFlag;
+-
+-	//"it's really the status of the interrupt lines at the end of the second-to-last cycle that matters."
+-	//Keep the irq lines values from the previous cycle.  The before-to-last cycle's values will be used
+-	_prevRunIrq = _runIrq;
+-	_runIrq = ((_state.IrqFlag & _irqMask) > 0 && !CheckFlag(PSFlags::Interrupt));
+-}
+-
+-void NesCpu::StartCpuCycle(bool forRead)
+-{
+-	_masterClock += forRead ? (_startClockCount - 1) : (_startClockCount + 1);
+-	_console->GetPpu()->Run(_masterClock - _ppuOffset);
+-	_state.CycleCount++;
+-	_console->ProcessCpuClock();
+-}
+-
+-void NesCpu::ProcessPendingDma(uint16_t readAddress, MemoryOperationType opType)
+-{
+-	if(!_needHalt) {
+-		return;
+-	}
+-
+-	if(_console->GetRegion() == ConsoleRegion::Pal && opType != MemoryOperationType::ExecOpCode) {
+-		//On PAL, DMA can only start when the CPU attempts to read the opcode for the next instruction
+-		//This also avoids the bit deletions that can happen because of DMA reads on NTSC
+-		return;
+-	}
+-
+-	uint16_t prevReadAddress = readAddress;
+-	bool enableInternalRegReads = (readAddress & 0xFFE0) == 0x4000;
+-	_needHalt = false;
+-
+-	StartCpuCycle(true);
+-	_memoryManager->Read(readAddress, MemoryOperationType::DmaRead);
+-	EndCpuCycle(true);
+-
+-	if(_abortDmcDma) {
+-		_dmcDmaRunning = false;
+-		_abortDmcDma = false;
+-
+-		if(!_spriteDmaTransfer) {
+-			//If DMC DMA was cancelled and OAM DMA isn't about to start,
+-			//stop processing DMA entirely. Otherwise, OAM DMA needs to run,
+-			//so the DMA process has to continue.
+-			_needDummyRead = false;
+-			return;
+-		}
+-	}
+-
+-	uint16_t spriteDmaCounter = 0;
+-	uint8_t spriteReadAddr = 0;
+-	uint8_t readValue = 0;
+-
+-	auto processCycle = [this] {
+-		//Sprite DMA cycles count as halt/dummy cycles for the DMC DMA when both run at the same time
+-		if(_abortDmcDma) {
+-			_dmcDmaRunning = false;
+-			_abortDmcDma = false;
+-			_needDummyRead = false;
+-			_needHalt = false;
+-		} else if(_needHalt) {
+-			_needHalt = false;
+-		} else if(_needDummyRead) {
+-			_needDummyRead = false;
+-		}
+-		StartCpuCycle(true);
+-	};
+-
+-	while(_dmcDmaRunning || _spriteDmaTransfer) {
+-		bool getCycle = (_state.CycleCount & 0x01) == 0;
+-		if(getCycle) {
+-			if(_dmcDmaRunning && !_needHalt && !_needDummyRead) {
+-				//DMC DMA is ready to read a byte (both halt and dummy read cycles were performed before this)
+-				processCycle();
+-				_isDmcDmaRead = true; //used by debugger to distinguish between dmc and oam/dummy dma reads
+-				readValue = ProcessDmaRead(_console->GetApu()->GetDmcReadAddress(), prevReadAddress, enableInternalRegReads);
+-				_isDmcDmaRead = false;
+-				EndCpuCycle(true);
+-				_dmcDmaRunning = false;
+-				_abortDmcDma = false;
+-				_console->GetApu()->SetDmcReadBuffer(readValue);
+-				//On later CPUs, a DMC DMA may start immediately after another DMC DMA. We need to
+-				//call ProcessPendingDma again to handle the behavior of the halt cycle. This
+-				//allows the second DMA to clock the joypads again on NES-behavior consoles.
+-				//Fixes dmc_dma_start_test_v2 case C with sample duplication turned on.
+-				if(_needHalt) {
+-					NoInlineProcessPendingDma(readAddress, opType);
+-				}
+-			} else if(_spriteDmaTransfer) {
+-				//DMC DMA is not running, or not ready, run sprite DMA
+-				processCycle();
+-				readValue = ProcessDmaRead(_spriteDmaOffset * 0x100 + spriteReadAddr, prevReadAddress, enableInternalRegReads);
+-				EndCpuCycle(true);
+-				spriteReadAddr++;
+-				spriteDmaCounter++;
+-			} else {
+-				//DMC DMA is running, but not ready (need halt/dummy read) and sprite DMA isn't runnnig, perform a dummy read
+-				assert(_needHalt || _needDummyRead);
+-				processCycle();
+-				_memoryManager->Read(readAddress, MemoryOperationType::DmaRead);
+-				EndCpuCycle(true);
+-			}
+-		} else {
+-			if(_spriteDmaTransfer && (spriteDmaCounter & 0x01)) {
+-				//Sprite DMA write cycle (only do this if a sprite dma read was performed last cycle)
+-				processCycle();
+-				_memoryManager->Write(0x2004, readValue, MemoryOperationType::DmaWrite);
+-				EndCpuCycle(true);
+-				spriteDmaCounter++;
+-				if(spriteDmaCounter == 0x200) {
+-					_spriteDmaTransfer = false;
+-				}
+-			} else {
+-				//Align to read cycle before starting sprite DMA (or align to perform DMC read)
+-				processCycle();
+-				_memoryManager->Read(readAddress, MemoryOperationType::DmaRead);
+-				EndCpuCycle(true);
+-			}
+-		}
+-	}
+-}
+-
+-uint8_t NesCpu::ProcessDmaRead(uint16_t addr, uint16_t& prevReadAddress, bool enableInternalRegReads)
+-{
+-	//This is to reproduce a CPU bug that can occur during DMA which can cause the 2A03 to read from
+-	//its internal registers (4015, 4016, 4017) at the same time as the DMA unit reads a byte from
+-	//the bus. This bug occurs if the CPU is halted while it's reading a value in the $4000-$401F range.
+-	//
+-	//This has a number of side effects:
+-	// -It can cause a read of $4015 to occur without the program's knowledge, which would clear the frame counter's IRQ flag
+-	// -It can cause additional bit deletions while reading the input (e.g more than the DMC glitch usually causes)
+-	// -It can also *prevent* bit deletions from occurring at all in another scenario
+-	// -It can replace/corrupt the byte that the DMA is reading, causing DMC to play the wrong sample
+-
+-	uint8_t val;
+-	if(!enableInternalRegReads) {
+-		if(addr >= 0x4015 && addr <= 0x401A) {
+-			//The readable 2A03 registers ($4015-$4017 and, in test mode, $4018-$401A) can't be seen by DMA in this case.
+-			val = _memoryManager->GetOpenBus();
+-		} else {
+-			val = _memoryManager->Read(addr, MemoryOperationType::DmaRead);
+-		}
+-		prevReadAddress = addr;
+-		return val;
+-	} else {
+-		//This glitch causes the CPU to read from the internal APU/Input registers
+-		//regardless of the address the DMA unit is trying to read
+-		uint16_t internalAddr = 0x4000 | (addr & 0x1F);
+-		bool isSameAddress = internalAddr == addr;
+-
+-		switch(internalAddr) {
+-			case 0x4015:
+-				//Reads to $4015 don't update the value on the external bus
+-				//Only the CPU's internal bus is updated
+-				val = _memoryManager->Read<NesCpuBusType::Internal>(internalAddr, MemoryOperationType::DmaRead);
+-				if(!isSameAddress) {
+-					//Also trigger a read from the actual address the CPU was supposed to read from (external bus)
+-					_memoryManager->Read<NesCpuBusType::External>(addr, MemoryOperationType::DmaRead);
+-				}
+-				break;
+-
+-			case 0x4016:
+-			case 0x4017:
+-				val = _memoryManager->Read(internalAddr, MemoryOperationType::DmaRead);
+-
+-				if(!isSameAddress) {
+-					//The DMA unit is reading from a different address, read from it too (external bus)
+-					uint8_t obMask = ((NesControlManager*)_console->GetControlManager())->GetOpenBusMask(internalAddr - 0x4016);
+-					uint8_t externalValue = _memoryManager->Read(addr, MemoryOperationType::DmaRead);
+-
+-					// Joypads stop driving the bus later than cartridge ROM, so joypad bits win on open bus.
+-					_memoryManager->SetOpenBus<NesCpuBusType::External>((externalValue & obMask) | (val & ~obMask));
+-
+-					//The value seen by the CPU is the bus conflict between the driven joypad bits and the DMA read value.
+-					//The DMA read may come from an address that is open bus and thus does not drive bits, which should not
+-					//cause a bus conflict. However, because we read the joypad first before doing the DMA, the joypad read
+-					//updated open bus, and so any open bus bits in the DMA read will match the joypad read value. So, even
+-					//if we simulate a bus conflict on these bits, because they are the same, it's the same as taking the
+-					//joypad's value.
+-					//For this bus conflict, we keep the external value for all open bus pins on the 4016/4017 port, and we
+-					//AND all other bits together
+-					val = (externalValue & obMask) | ((val & ~obMask) & (externalValue & ~obMask));
+-				}
+-				break;
+-
+-				//TODO if test mode is enabled, handle test mode registers here (and consider making the test mode check earlier in this
+-				//function check for whether test mode is actually enabled).
+-
+-			default:
+-				val = _memoryManager->Read(addr, MemoryOperationType::DmaRead);
+-				break;
+-		}
+-
+-		prevReadAddress = internalAddr;
+-		return val;
+-	}
+-}
+-
+-void NesCpu::RunDMATransfer(uint8_t offsetValue)
+-{
+-	_spriteDmaTransfer = true;
+-	_spriteDmaOffset = offsetValue;
+-	_needHalt = true;
+-}
+-
+-void NesCpu::StartDmcTransfer()
+-{
+-	_dmcDmaRunning = true;
+-	_needDummyRead = true;
+-	_needHalt = true;
+-}
+-
+-void NesCpu::StopDmcTransfer()
+-{
+-	if(_dmcDmaRunning) {
+-		if(_needHalt) {
+-			//If interrupted before the halt cycle starts, cancel DMA completely
+-			//This can happen when a write prevents the DMA from starting after being queued
+-			_dmcDmaRunning = false;
+-			_needDummyRead = false;
+-			_needHalt = false;
+-		} else {
+-			//Abort DMA if possible (this only appears to be possible if done within the first cycle of DMA)
+-			_abortDmcDma = true;
+-		}
+-	}
+-}
+-
+-void NesCpu::SetMasterClockDivider(ConsoleRegion region)
+-{
+-	switch(region) {
+-		default:
+-		case ConsoleRegion::Ntsc:
+-			_startClockCount = 6;
+-			_endClockCount = 6;
+-			break;
+-
+-		case ConsoleRegion::Pal:
+-			_startClockCount = 8;
+-			_endClockCount = 8;
+-			break;
+-
+-		case ConsoleRegion::Dendy:
+-			_startClockCount = 7;
+-			_endClockCount = 8;
+-			break;
+-	}
+-}
+-
+-void NesCpu::HLT()
+-{
+-	//Freeze the CPU, implemented by jumping back and re-executing this op infinitely (for performance reasons)
+-	_state.PC -= 1;
+-
+-	//Prevent IRQ/NMI
+-	_prevRunIrq = false;
+-	_prevNeedNmi = false;
+-
+-#if !defined(DUMMYCPU)
+-	if(!_crashed) {
+-		_crashed = true;
+-		MessageManager::DisplayMessage("Error", "GameCrash", "Invalid OP code - CPU crashed.");
+-		_emu->BreakIfDebugging(CpuType::Nes, BreakSource::NesBreakOnCpuCrash);
+-
+-		if(!_emu->IsDebugging() && _console->GetRomFormat() == RomFormat::Nsf) {
+-			//For NSF files, reset cpu if it ever crashes
+-			_emu->Reset();
+-		}
+-	}
+-#endif
+-}
+-
+-void NesCpu::Serialize(Serializer& s)
+-{
+-	SV(_state.PC);
+-	SV(_state.SP);
+-	SV(_state.PS);
+-	SV(_state.A);
+-	SV(_state.X);
+-	SV(_state.Y);
+-	SV(_state.CycleCount);
+-
+-	if(s.GetFormat() != SerializeFormat::Map) {
+-		//Hide these entries from the Lua API
+-		SV(_state.NmiFlag);
+-		SV(_state.IrqFlag);
+-		SV(_dmcDmaRunning);
+-		SV(_abortDmcDma);
+-		SV(_spriteDmaTransfer);
+-		SV(_needDummyRead);
+-		SV(_needHalt);
+-		SV(_startClockCount);
+-		SV(_endClockCount);
+-		SV(_ppuOffset);
+-		SV(_masterClock);
+-		SV(_prevNeedNmi);
+-		SV(_prevNmiFlag);
+-		SV(_needNmi);
+-		SV(_crashed);
+-	}
+-}
+\ No newline at end of file
++#include "pch.h"
++#include <random>
++#include <assert.h>
++#include "Utilities/Serializer.h"
++#include "Debugger/Debugger.h"
++#include "NES/NesCpu.h"
++#include "NES/NesPpu.h"
++#include "NES/APU/NesApu.h"
++#include "NES/NesMemoryManager.h"
++#include "NES/NesControlManager.h"
++#include "NES/NesConsole.h"
++#include "NES/NesTypes.h"
++#include "Shared/MessageManager.h"
++#include "Shared/EmuSettings.h"
++#include "Shared/Emulator.h"
++#include "Shared/MemoryOperationType.h"
++#include "NES/NesOracleHooks.h"
++
++NesCpu::NesCpu(NesConsole* console)
++{
++	_emu = console->GetEmulator();
++	_console = console;
++	_memoryManager = _console->GetMemoryManager();
++
++	// clang-format off
++	Func opTable[] = { 
++	//	0					1					2					3					4					5					6							7					8					9					A							B					C							D					E							F
++		&NesCpu::BRK,	&NesCpu::ORA,	&NesCpu::HLT,	&NesCpu::SLO,	&NesCpu::NOP,	&NesCpu::ORA,	&NesCpu::ASL_Memory,	&NesCpu::SLO,	&NesCpu::PHP,	&NesCpu::ORA,	&NesCpu::ASL_Acc,		&NesCpu::AAC,	&NesCpu::NOP,			&NesCpu::ORA,	&NesCpu::ASL_Memory,	&NesCpu::SLO, //0
++		&NesCpu::BPL,	&NesCpu::ORA,	&NesCpu::HLT,	&NesCpu::SLO,	&NesCpu::NOP,	&NesCpu::ORA,	&NesCpu::ASL_Memory,	&NesCpu::SLO,	&NesCpu::CLC,	&NesCpu::ORA,	&NesCpu::NOP,			&NesCpu::SLO,	&NesCpu::NOP,			&NesCpu::ORA,	&NesCpu::ASL_Memory,	&NesCpu::SLO, //1
++		&NesCpu::JSR,	&NesCpu::AND,	&NesCpu::HLT,	&NesCpu::RLA,	&NesCpu::BIT,	&NesCpu::AND,	&NesCpu::ROL_Memory,	&NesCpu::RLA,	&NesCpu::PLP,	&NesCpu::AND,	&NesCpu::ROL_Acc,		&NesCpu::AAC,	&NesCpu::BIT,			&NesCpu::AND,	&NesCpu::ROL_Memory,	&NesCpu::RLA, //2
++		&NesCpu::BMI,	&NesCpu::AND,	&NesCpu::HLT,	&NesCpu::RLA,	&NesCpu::NOP,	&NesCpu::AND,	&NesCpu::ROL_Memory,	&NesCpu::RLA,	&NesCpu::SEC,	&NesCpu::AND,	&NesCpu::NOP,			&NesCpu::RLA,	&NesCpu::NOP,			&NesCpu::AND,	&NesCpu::ROL_Memory,	&NesCpu::RLA, //3
++		&NesCpu::RTI,	&NesCpu::EOR,	&NesCpu::HLT,	&NesCpu::SRE,	&NesCpu::NOP,	&NesCpu::EOR,	&NesCpu::LSR_Memory,	&NesCpu::SRE,	&NesCpu::PHA,	&NesCpu::EOR,	&NesCpu::LSR_Acc,		&NesCpu::ASR,	&NesCpu::JMP_Abs,		&NesCpu::EOR,	&NesCpu::LSR_Memory,	&NesCpu::SRE, //4
++		&NesCpu::BVC,	&NesCpu::EOR,	&NesCpu::HLT,	&NesCpu::SRE,	&NesCpu::NOP,	&NesCpu::EOR,	&NesCpu::LSR_Memory,	&NesCpu::SRE,	&NesCpu::CLI,	&NesCpu::EOR,	&NesCpu::NOP,			&NesCpu::SRE,	&NesCpu::NOP,			&NesCpu::EOR,	&NesCpu::LSR_Memory,	&NesCpu::SRE, //5
++		&NesCpu::RTS,	&NesCpu::ADC,	&NesCpu::HLT,	&NesCpu::RRA,	&NesCpu::NOP,	&NesCpu::ADC,	&NesCpu::ROR_Memory,	&NesCpu::RRA,	&NesCpu::PLA,	&NesCpu::ADC,	&NesCpu::ROR_Acc,		&NesCpu::ARR,	&NesCpu::JMP_Ind,		&NesCpu::ADC,	&NesCpu::ROR_Memory,	&NesCpu::RRA, //6
++		&NesCpu::BVS,	&NesCpu::ADC,	&NesCpu::HLT,	&NesCpu::RRA,	&NesCpu::NOP,	&NesCpu::ADC,	&NesCpu::ROR_Memory,	&NesCpu::RRA,	&NesCpu::SEI,	&NesCpu::ADC,	&NesCpu::NOP,			&NesCpu::RRA,	&NesCpu::NOP,			&NesCpu::ADC,	&NesCpu::ROR_Memory,	&NesCpu::RRA, //7
++		&NesCpu::NOP,	&NesCpu::STA,	&NesCpu::NOP,	&NesCpu::SAX,	&NesCpu::STY,	&NesCpu::STA,	&NesCpu::STX,			&NesCpu::SAX,	&NesCpu::DEY,	&NesCpu::NOP,	&NesCpu::TXA,			&NesCpu::ANE,	&NesCpu::STY,			&NesCpu::STA,	&NesCpu::STX,			&NesCpu::SAX, //8
++		&NesCpu::BCC,	&NesCpu::STA,	&NesCpu::HLT,	&NesCpu::SHAZ,	&NesCpu::STY,	&NesCpu::STA,	&NesCpu::STX,			&NesCpu::SAX,	&NesCpu::TYA,	&NesCpu::STA,	&NesCpu::TXS,			&NesCpu::TAS,	&NesCpu::SHY,			&NesCpu::STA,	&NesCpu::SHX,			&NesCpu::SHAA,//9
++		&NesCpu::LDY,	&NesCpu::LDA,	&NesCpu::LDX,	&NesCpu::LAX,	&NesCpu::LDY,	&NesCpu::LDA,	&NesCpu::LDX,			&NesCpu::LAX,	&NesCpu::TAY,	&NesCpu::LDA,	&NesCpu::TAX,			&NesCpu::ATX,	&NesCpu::LDY,			&NesCpu::LDA,	&NesCpu::LDX,			&NesCpu::LAX, //A
++		&NesCpu::BCS,	&NesCpu::LDA,	&NesCpu::HLT,	&NesCpu::LAX,	&NesCpu::LDY,	&NesCpu::LDA,	&NesCpu::LDX,			&NesCpu::LAX,	&NesCpu::CLV,	&NesCpu::LDA,	&NesCpu::TSX,			&NesCpu::LAS,	&NesCpu::LDY,			&NesCpu::LDA,	&NesCpu::LDX,			&NesCpu::LAX, //B
++		&NesCpu::CPY,	&NesCpu::CPA,	&NesCpu::NOP,	&NesCpu::DCP,	&NesCpu::CPY,	&NesCpu::CPA,	&NesCpu::DEC,			&NesCpu::DCP,	&NesCpu::INY,	&NesCpu::CPA,	&NesCpu::DEX,			&NesCpu::AXS,	&NesCpu::CPY,			&NesCpu::CPA,	&NesCpu::DEC,			&NesCpu::DCP, //C
++		&NesCpu::BNE,	&NesCpu::CPA,	&NesCpu::HLT,	&NesCpu::DCP,	&NesCpu::NOP,	&NesCpu::CPA,	&NesCpu::DEC,			&NesCpu::DCP,	&NesCpu::CLD,	&NesCpu::CPA,	&NesCpu::NOP,			&NesCpu::DCP,	&NesCpu::NOP,			&NesCpu::CPA,	&NesCpu::DEC,			&NesCpu::DCP, //D
++		&NesCpu::CPX,	&NesCpu::SBC,	&NesCpu::NOP,	&NesCpu::ISB,	&NesCpu::CPX,	&NesCpu::SBC,	&NesCpu::INC,			&NesCpu::ISB,	&NesCpu::INX,	&NesCpu::SBC,	&NesCpu::NOP,			&NesCpu::SBC,	&NesCpu::CPX,			&NesCpu::SBC,	&NesCpu::INC,			&NesCpu::ISB, //E
++		&NesCpu::BEQ,	&NesCpu::SBC,	&NesCpu::HLT,	&NesCpu::ISB,	&NesCpu::NOP,	&NesCpu::SBC,	&NesCpu::INC,			&NesCpu::ISB,	&NesCpu::SED,	&NesCpu::SBC,	&NesCpu::NOP,			&NesCpu::ISB,	&NesCpu::NOP,			&NesCpu::SBC,	&NesCpu::INC,			&NesCpu::ISB  //F
++	};
++
++	typedef NesAddrMode M;
++	NesAddrMode addrMode[] = {
++	//	0			1				2			3				4				5				6				7				8			9			A			B			C			D			E			F
++		M::Imp,	M::IndX,		M::None,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Acc,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//0
++		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//1
++		M::Other,M::IndX,		M::None,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Acc,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//2
++		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//3
++		M::Imp,	M::IndX,		M::None,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Acc,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//4
++		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//5
++		M::Imp,	M::IndX,		M::None,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Acc,	M::Imm,	M::Ind,	M::Abs,	M::Abs,	M::Abs,	//6
++		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//7
++		M::Imm,	M::IndX,		M::Imm,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Imp,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//8
++		M::Rel,	M::IndYW,	M::None,	M::Other,	M::ZeroX,	M::ZeroX,	M::ZeroY,	M::ZeroY,	M::Imp,	M::AbsYW,M::Imp,	M::Other,M::Other,M::AbsXW,M::Other,M::Other,//9
++		M::Imm,	M::IndX,		M::Imm,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Imp,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//A
++		M::Rel,	M::IndY,		M::None,	M::IndY,		M::ZeroX,	M::ZeroX,	M::ZeroY,	M::ZeroY,	M::Imp,	M::AbsY,	M::Imp,	M::AbsY,	M::AbsX,	M::AbsX,	M::AbsY,	M::AbsY,	//B
++		M::Imm,	M::IndX,		M::Imm,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Imp,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//C
++		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//D
++		M::Imm,	M::IndX,		M::Imm,	M::IndX,		M::Zero,		M::Zero,		M::Zero,		M::Zero,		M::Imp,	M::Imm,	M::Imp,	M::Imm,	M::Abs,	M::Abs,	M::Abs,	M::Abs,	//E
++		M::Rel,	M::IndY,		M::None,	M::IndYW,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::ZeroX,	M::Imp,	M::AbsY,	M::Imp,	M::AbsYW,M::AbsX,	M::AbsX,	M::AbsXW,M::AbsXW,//F
++	};
++	// clang-format on
++
++	memcpy(_opTable, opTable, sizeof(opTable));
++	memcpy(_addrMode, addrMode, sizeof(addrMode));
++
++	_instAddrMode = NesAddrMode::None;
++	_state = {};
++	_operand = 0;
++	_spriteDmaTransfer = false;
++	_spriteDmaOffset = 0;
++	_needHalt = false;
++	_ppuOffset = 0;
++	_startClockCount = 6;
++	_endClockCount = 6;
++	_masterClock = 0;
++	_dmcDmaRunning = false;
++	_cpuWrite = false;
++	_irqMask = 0;
++	_state = {};
++	_prevRunIrq = false;
++	_runIrq = false;
++}
++
++void NesCpu::Reset(bool softReset, ConsoleRegion region)
++{
++	_state.NmiFlag = false;
++	_state.IrqFlag = 0;
++
++	_spriteDmaTransfer = false;
++	_spriteDmaOffset = 0;
++	_needHalt = false;
++	_dmcDmaRunning = false;
++	_abortDmcDma = false;
++	_isDmcDmaRead = false;
++	_cpuWrite = false;
++	_crashed = false;
++
++	//Use _memoryManager->Read() directly to prevent clocking the PPU/APU when setting PC at reset
++	_state.PC = _memoryManager->Read(NesCpu::ResetVector) | _memoryManager->Read(NesCpu::ResetVector + 1) << 8;
++
++	if(softReset) {
++		SetFlags(PSFlags::Interrupt);
++		_state.SP -= 0x03;
++	} else {
++		//Used by NSF code to disable Frame Counter & DMC interrupts
++		_irqMask = 0xFF;
++
++		_state.A = 0;
++		_state.SP = 0xFD;
++		_state.X = 0;
++		_state.Y = 0;
++		_state.PS = PSFlags::Interrupt;
++
++		_runIrq = false;
++	}
++
++	uint8_t ppuDivider;
++	uint8_t cpuDivider;
++	switch(region) {
++		default:
++		case ConsoleRegion::Ntsc:
++			ppuDivider = 4;
++			cpuDivider = 12;
++			break;
++
++		case ConsoleRegion::Pal:
++			ppuDivider = 5;
++			cpuDivider = 16;
++			break;
++
++		case ConsoleRegion::Dendy:
++			ppuDivider = 5;
++			cpuDivider = 15;
++			break;
++	}
++
++	_state.CycleCount = (uint64_t)-1;
++	_masterClock = 0;
++
++	uint8_t cpuOffset = 0;
++	if(_console->GetNesConfig().RandomizeCpuPpuAlignment) {
++		std::random_device rd;
++		std::mt19937 mt(rd());
++		std::uniform_int_distribution<> distPpu(0, ppuDivider - 1);
++		std::uniform_int_distribution<> distCpu(0, cpuDivider - 1);
++		_ppuOffset = distPpu(mt);
++		cpuOffset += distCpu(mt);
++
++		string ppuAlignment = " PPU: " + std::to_string(_ppuOffset) + "/" + std::to_string(ppuDivider - 1);
++		string cpuAlignment = " CPU: " + std::to_string(cpuOffset) + "/" + std::to_string(cpuDivider - 1);
++		MessageManager::Log("CPU/PPU alignment -" + ppuAlignment + cpuAlignment);
++	} else {
++		_ppuOffset = 1;
++		cpuOffset = 0;
++	}
++
++	_masterClock += cpuDivider + cpuOffset;
++
++	//The CPU takes 8 cycles before it starts executing the ROM's code after a reset/power up
++	for(int i = 0; i < 8; i++) {
++		StartCpuCycle(true);
++		EndCpuCycle(true);
++	}
++}
++
++void NesCpu::Exec()
++{
++#ifndef DUMMYCPU
++	_emu->ProcessInstruction<CpuType::Nes>();
++	if(NesOracleHooksInstance) {
++		BaseNesPpu* ppu = _console->GetPpu();
++		NesOracleHooksInstance->OnCpuInstruction(_console->GetVsMainConsole() != nullptr, _state.CycleCount, _state.PC, _state.A, _state.X, _state.Y, _state.SP, _state.PS, ppu->GetCurrentScanline(), ppu->GetCurrentCycle());
++	}
++#endif
++
++	uint8_t opCode = GetOPCode();
++	_instAddrMode = _addrMode[opCode];
++	_operand = FetchOperand();
++	(this->*_opTable[opCode])();
++
++	if(_prevRunIrq || _prevNeedNmi) {
++		IRQ();
++	}
++}
++
++void NesCpu::IRQ()
++{
++#ifndef DUMMYCPU
++	uint16_t originalPc = PC();
++
++	if(_console->GetRegion() == ConsoleRegion::Pal) {
++		//On PAL, IRQ/NMI sequence also checks for DMA on the first read
++		ProcessPendingDma(_state.PC, MemoryOperationType::ExecOpCode);
++	}
++#endif
++
++	DummyPcRead(); //fetch opcode (and discard it - $00 (BRK) is forced into the opcode register instead)
++	DummyPcRead(); //read next instruction byte (actually the same as above, since PC increment is suppressed. Also discarded.)
++	Push((uint16_t)(PC()));
++
++	if(_needNmi) {
++		_needNmi = false;
++		Push((uint8_t)(PS() | PSFlags::Reserved));
++		SetFlags(PSFlags::Interrupt);
++
++		SetPC(MemoryReadWord(NesCpu::NMIVector));
++
++#ifndef DUMMYCPU
++		_emu->ProcessInterrupt<CpuType::Nes>(originalPc, _state.PC, true);
++#endif
++	} else {
++		Push((uint8_t)(PS() | PSFlags::Reserved));
++		SetFlags(PSFlags::Interrupt);
++
++		SetPC(MemoryReadWord(NesCpu::IRQVector));
++
++#ifndef DUMMYCPU
++		_emu->ProcessInterrupt<CpuType::Nes>(originalPc, _state.PC, false);
++#endif
++	}
++}
++
++void NesCpu::BRK()
++{
++	Push((uint16_t)(PC() + 1));
++
++	uint8_t flags = PS() | PSFlags::Break | PSFlags::Reserved;
++	if(_needNmi) {
++		_needNmi = false;
++		Push((uint8_t)flags);
++		SetFlags(PSFlags::Interrupt);
++
++		SetPC(MemoryReadWord(NesCpu::NMIVector));
++	} else {
++		Push((uint8_t)flags);
++		SetFlags(PSFlags::Interrupt);
++
++		SetPC(MemoryReadWord(NesCpu::IRQVector));
++	}
++
++	//Ensure we don't start an NMI right after running a BRK instruction (first instruction in IRQ handler must run first - needed for nmi_and_brk test)
++	_prevNeedNmi = false;
++}
++
++void NesCpu::MemoryWrite(uint16_t addr, uint8_t value, MemoryOperationType operationType)
++{
++#ifdef DUMMYCPU
++	LogMemoryOperation(addr, value, operationType);
++#else
++	_cpuWrite = true;
++	StartCpuCycle(false);
++	_memoryManager->Write(addr, value, operationType);
++	EndCpuCycle(false);
++	_cpuWrite = false;
++#endif
++}
++
++uint8_t NesCpu::MemoryRead(uint16_t addr, MemoryOperationType operationType)
++{
++#ifdef DUMMYCPU
++	uint8_t value = _memoryManager->DebugRead(addr);
++	LogMemoryOperation(addr, value, operationType);
++	return value;
++#else
++	ProcessPendingDma(addr, operationType);
++
++	StartCpuCycle(true);
++	uint8_t value = _memoryManager->Read(addr, operationType);
++	EndCpuCycle(true);
++	return value;
++#endif
++}
++
++uint16_t NesCpu::FetchOperand()
++{
++	switch(_instAddrMode) {
++		case NesAddrMode::Acc:
++		case NesAddrMode::Imp: DummyPcRead(); return 0;
++		case NesAddrMode::Imm:
++		case NesAddrMode::Rel: return GetImmediate();
++		case NesAddrMode::Zero: return GetZeroAddr();
++		case NesAddrMode::ZeroX: return GetZeroXAddr();
++		case NesAddrMode::ZeroY: return GetZeroYAddr();
++		case NesAddrMode::Ind: return GetIndAddr();
++		case NesAddrMode::IndX: return GetIndXAddr();
++		case NesAddrMode::IndY: return GetIndYAddr(false);
++		case NesAddrMode::IndYW: return GetIndYAddr(true);
++		case NesAddrMode::Abs: return GetAbsAddr();
++		case NesAddrMode::AbsX: return GetAbsXAddr(false);
++		case NesAddrMode::AbsXW: return GetAbsXAddr(true);
++		case NesAddrMode::AbsY: return GetAbsYAddr(false);
++		case NesAddrMode::AbsYW: return GetAbsYAddr(true);
++		case NesAddrMode::Other: return 0; //Do nothing, op is handled specifically
++		default: return 0;
++	}
++}
++
++void NesCpu::EndCpuCycle(bool forRead)
++{
++	_masterClock += forRead ? (_endClockCount + 1) : (_endClockCount - 1);
++	_console->GetPpu()->Run(_masterClock - _ppuOffset);
++
++	//"The internal signal goes high during φ1 of the cycle that follows the one where the edge is detected,
++	//and stays high until the NMI has been handled. "
++	_prevNeedNmi = _needNmi;
++
++	//"This edge detector polls the status of the NMI line during φ2 of each CPU cycle (i.e., during the
++	//second half of each cycle) and raises an internal signal if the input goes from being high during
++	//one cycle to being low during the next"
++	if(!_prevNmiFlag && _state.NmiFlag) {
++		_needNmi = true;
++	}
++	_prevNmiFlag = _state.NmiFlag;
++
++	//"it's really the status of the interrupt lines at the end of the second-to-last cycle that matters."
++	//Keep the irq lines values from the previous cycle.  The before-to-last cycle's values will be used
++	_prevRunIrq = _runIrq;
++	_runIrq = ((_state.IrqFlag & _irqMask) > 0 && !CheckFlag(PSFlags::Interrupt));
++}
++
++void NesCpu::StartCpuCycle(bool forRead)
++{
++	_masterClock += forRead ? (_startClockCount - 1) : (_startClockCount + 1);
++	_console->GetPpu()->Run(_masterClock - _ppuOffset);
++	_state.CycleCount++;
++	_console->ProcessCpuClock();
++}
++
++void NesCpu::ProcessPendingDma(uint16_t readAddress, MemoryOperationType opType)
++{
++	if(!_needHalt) {
++		return;
++	}
++
++	if(_console->GetRegion() == ConsoleRegion::Pal && opType != MemoryOperationType::ExecOpCode) {
++		//On PAL, DMA can only start when the CPU attempts to read the opcode for the next instruction
++		//This also avoids the bit deletions that can happen because of DMA reads on NTSC
++		return;
++	}
++
++	uint16_t prevReadAddress = readAddress;
++	bool enableInternalRegReads = (readAddress & 0xFFE0) == 0x4000;
++	_needHalt = false;
++
++	StartCpuCycle(true);
++	_memoryManager->Read(readAddress, MemoryOperationType::DmaRead);
++	EndCpuCycle(true);
++
++	if(_abortDmcDma) {
++		_dmcDmaRunning = false;
++		_abortDmcDma = false;
++
++		if(!_spriteDmaTransfer) {
++			//If DMC DMA was cancelled and OAM DMA isn't about to start,
++			//stop processing DMA entirely. Otherwise, OAM DMA needs to run,
++			//so the DMA process has to continue.
++			_needDummyRead = false;
++			return;
++		}
++	}
++
++	uint16_t spriteDmaCounter = 0;
++	uint8_t spriteReadAddr = 0;
++	uint8_t readValue = 0;
++
++	auto processCycle = [this] {
++		//Sprite DMA cycles count as halt/dummy cycles for the DMC DMA when both run at the same time
++		if(_abortDmcDma) {
++			_dmcDmaRunning = false;
++			_abortDmcDma = false;
++			_needDummyRead = false;
++			_needHalt = false;
++		} else if(_needHalt) {
++			_needHalt = false;
++		} else if(_needDummyRead) {
++			_needDummyRead = false;
++		}
++		StartCpuCycle(true);
++	};
++
++	while(_dmcDmaRunning || _spriteDmaTransfer) {
++		bool getCycle = (_state.CycleCount & 0x01) == 0;
++		if(getCycle) {
++			if(_dmcDmaRunning && !_needHalt && !_needDummyRead) {
++				//DMC DMA is ready to read a byte (both halt and dummy read cycles were performed before this)
++				processCycle();
++				_isDmcDmaRead = true; //used by debugger to distinguish between dmc and oam/dummy dma reads
++				readValue = ProcessDmaRead(_console->GetApu()->GetDmcReadAddress(), prevReadAddress, enableInternalRegReads);
++				_isDmcDmaRead = false;
++				EndCpuCycle(true);
++				_dmcDmaRunning = false;
++				_abortDmcDma = false;
++				_console->GetApu()->SetDmcReadBuffer(readValue);
++				//On later CPUs, a DMC DMA may start immediately after another DMC DMA. We need to
++				//call ProcessPendingDma again to handle the behavior of the halt cycle. This
++				//allows the second DMA to clock the joypads again on NES-behavior consoles.
++				//Fixes dmc_dma_start_test_v2 case C with sample duplication turned on.
++				if(_needHalt) {
++					NoInlineProcessPendingDma(readAddress, opType);
++				}
++			} else if(_spriteDmaTransfer) {
++				//DMC DMA is not running, or not ready, run sprite DMA
++				processCycle();
++				readValue = ProcessDmaRead(_spriteDmaOffset * 0x100 + spriteReadAddr, prevReadAddress, enableInternalRegReads);
++				EndCpuCycle(true);
++				spriteReadAddr++;
++				spriteDmaCounter++;
++			} else {
++				//DMC DMA is running, but not ready (need halt/dummy read) and sprite DMA isn't runnnig, perform a dummy read
++				assert(_needHalt || _needDummyRead);
++				processCycle();
++				_memoryManager->Read(readAddress, MemoryOperationType::DmaRead);
++				EndCpuCycle(true);
++			}
++		} else {
++			if(_spriteDmaTransfer && (spriteDmaCounter & 0x01)) {
++				//Sprite DMA write cycle (only do this if a sprite dma read was performed last cycle)
++				processCycle();
++				_memoryManager->Write(0x2004, readValue, MemoryOperationType::DmaWrite);
++				EndCpuCycle(true);
++				spriteDmaCounter++;
++				if(spriteDmaCounter == 0x200) {
++					_spriteDmaTransfer = false;
++				}
++			} else {
++				//Align to read cycle before starting sprite DMA (or align to perform DMC read)
++				processCycle();
++				_memoryManager->Read(readAddress, MemoryOperationType::DmaRead);
++				EndCpuCycle(true);
++			}
++		}
++	}
++}
++
++uint8_t NesCpu::ProcessDmaRead(uint16_t addr, uint16_t& prevReadAddress, bool enableInternalRegReads)
++{
++	//This is to reproduce a CPU bug that can occur during DMA which can cause the 2A03 to read from
++	//its internal registers (4015, 4016, 4017) at the same time as the DMA unit reads a byte from
++	//the bus. This bug occurs if the CPU is halted while it's reading a value in the $4000-$401F range.
++	//
++	//This has a number of side effects:
++	// -It can cause a read of $4015 to occur without the program's knowledge, which would clear the frame counter's IRQ flag
++	// -It can cause additional bit deletions while reading the input (e.g more than the DMC glitch usually causes)
++	// -It can also *prevent* bit deletions from occurring at all in another scenario
++	// -It can replace/corrupt the byte that the DMA is reading, causing DMC to play the wrong sample
++
++	uint8_t val;
++	if(!enableInternalRegReads) {
++		if(addr >= 0x4015 && addr <= 0x401A) {
++			//The readable 2A03 registers ($4015-$4017 and, in test mode, $4018-$401A) can't be seen by DMA in this case.
++			val = _memoryManager->GetOpenBus();
++		} else {
++			val = _memoryManager->Read(addr, MemoryOperationType::DmaRead);
++		}
++		prevReadAddress = addr;
++		return val;
++	} else {
++		//This glitch causes the CPU to read from the internal APU/Input registers
++		//regardless of the address the DMA unit is trying to read
++		uint16_t internalAddr = 0x4000 | (addr & 0x1F);
++		bool isSameAddress = internalAddr == addr;
++
++		switch(internalAddr) {
++			case 0x4015:
++				//Reads to $4015 don't update the value on the external bus
++				//Only the CPU's internal bus is updated
++				val = _memoryManager->Read<NesCpuBusType::Internal>(internalAddr, MemoryOperationType::DmaRead);
++				if(!isSameAddress) {
++					//Also trigger a read from the actual address the CPU was supposed to read from (external bus)
++					_memoryManager->Read<NesCpuBusType::External>(addr, MemoryOperationType::DmaRead);
++				}
++				break;
++
++			case 0x4016:
++			case 0x4017:
++				val = _memoryManager->Read(internalAddr, MemoryOperationType::DmaRead);
++
++				if(!isSameAddress) {
++					//The DMA unit is reading from a different address, read from it too (external bus)
++					uint8_t obMask = ((NesControlManager*)_console->GetControlManager())->GetOpenBusMask(internalAddr - 0x4016);
++					uint8_t externalValue = _memoryManager->Read(addr, MemoryOperationType::DmaRead);
++
++					// Joypads stop driving the bus later than cartridge ROM, so joypad bits win on open bus.
++					_memoryManager->SetOpenBus<NesCpuBusType::External>((externalValue & obMask) | (val & ~obMask));
++
++					//The value seen by the CPU is the bus conflict between the driven joypad bits and the DMA read value.
++					//The DMA read may come from an address that is open bus and thus does not drive bits, which should not
++					//cause a bus conflict. However, because we read the joypad first before doing the DMA, the joypad read
++					//updated open bus, and so any open bus bits in the DMA read will match the joypad read value. So, even
++					//if we simulate a bus conflict on these bits, because they are the same, it's the same as taking the
++					//joypad's value.
++					//For this bus conflict, we keep the external value for all open bus pins on the 4016/4017 port, and we
++					//AND all other bits together
++					val = (externalValue & obMask) | ((val & ~obMask) & (externalValue & ~obMask));
++				}
++				break;
++
++				//TODO if test mode is enabled, handle test mode registers here (and consider making the test mode check earlier in this
++				//function check for whether test mode is actually enabled).
++
++			default:
++				val = _memoryManager->Read(addr, MemoryOperationType::DmaRead);
++				break;
++		}
++
++		prevReadAddress = internalAddr;
++		return val;
++	}
++}
++
++void NesCpu::RunDMATransfer(uint8_t offsetValue)
++{
++	_spriteDmaTransfer = true;
++	_spriteDmaOffset = offsetValue;
++	_needHalt = true;
++}
++
++void NesCpu::StartDmcTransfer()
++{
++	_dmcDmaRunning = true;
++	_needDummyRead = true;
++	_needHalt = true;
++}
++
++void NesCpu::StopDmcTransfer()
++{
++	if(_dmcDmaRunning) {
++		if(_needHalt) {
++			//If interrupted before the halt cycle starts, cancel DMA completely
++			//This can happen when a write prevents the DMA from starting after being queued
++			_dmcDmaRunning = false;
++			_needDummyRead = false;
++			_needHalt = false;
++		} else {
++			//Abort DMA if possible (this only appears to be possible if done within the first cycle of DMA)
++			_abortDmcDma = true;
++		}
++	}
++}
++
++void NesCpu::SetMasterClockDivider(ConsoleRegion region)
++{
++	switch(region) {
++		default:
++		case ConsoleRegion::Ntsc:
++			_startClockCount = 6;
++			_endClockCount = 6;
++			break;
++
++		case ConsoleRegion::Pal:
++			_startClockCount = 8;
++			_endClockCount = 8;
++			break;
++
++		case ConsoleRegion::Dendy:
++			_startClockCount = 7;
++			_endClockCount = 8;
++			break;
++	}
++}
++
++void NesCpu::HLT()
++{
++	//Freeze the CPU, implemented by jumping back and re-executing this op infinitely (for performance reasons)
++	_state.PC -= 1;
++
++	//Prevent IRQ/NMI
++	_prevRunIrq = false;
++	_prevNeedNmi = false;
++
++#if !defined(DUMMYCPU)
++	if(!_crashed) {
++		_crashed = true;
++		MessageManager::DisplayMessage("Error", "GameCrash", "Invalid OP code - CPU crashed.");
++		_emu->BreakIfDebugging(CpuType::Nes, BreakSource::NesBreakOnCpuCrash);
++
++		if(!_emu->IsDebugging() && _console->GetRomFormat() == RomFormat::Nsf) {
++			//For NSF files, reset cpu if it ever crashes
++			_emu->Reset();
++		}
++	}
++#endif
++}
++
++void NesCpu::Serialize(Serializer& s)
++{
++	SV(_state.PC);
++	SV(_state.SP);
++	SV(_state.PS);
++	SV(_state.A);
++	SV(_state.X);
++	SV(_state.Y);
++	SV(_state.CycleCount);
++
++	if(s.GetFormat() != SerializeFormat::Map) {
++		//Hide these entries from the Lua API
++		SV(_state.NmiFlag);
++		SV(_state.IrqFlag);
++		SV(_dmcDmaRunning);
++		SV(_abortDmcDma);
++		SV(_spriteDmaTransfer);
++		SV(_needDummyRead);
++		SV(_needHalt);
++		SV(_startClockCount);
++		SV(_endClockCount);
++		SV(_ppuOffset);
++		SV(_masterClock);
++		SV(_prevNeedNmi);
++		SV(_prevNmiFlag);
++		SV(_needNmi);
++		SV(_crashed);
++	}
++}
+--- a/Core/NES/Epsm.cpp
++++ b/Core/NES/Epsm.cpp
+@@ -4,6 +4,7 @@
+ #include "NES/INesMemoryHandler.h"
+ #include "NES/Epsm.h"
+ #include "Utilities/Serializer.h"
++#include "NES/NesOracleHooks.h"
+ 
+ Epsm::Epsm(Emulator* emu, NesConsole* console, vector<uint8_t>& adpcmRom) : _opn(console, adpcmRom)
+ {
+@@ -11,6 +12,9 @@
+ 	_emu = emu;
+ 	_masterClockRate = _console->GetMasterClockRate();
+ 	_emu->GetSoundMixer()->RegisterAudioProvider(this);
++	if(NesOracleHooksInstance) {
++		NesOracleHooksInstance->OnEpsmCreated(_console->GetVsMainConsole() != nullptr);
++	}
+ }
+ 
+ Epsm::~Epsm()
+@@ -79,6 +83,9 @@
+ 
+ 		if(++_sampleClockCounter == clocksPerSample) {
+ 			_opn.GenerateSamples(_samples);
++			if(NesOracleHooksInstance) {
++				NesOracleHooksInstance->OnEpsmSample(_console->GetVsMainConsole() != nullptr, _samples[_samples.size() - 2], _samples[_samples.size() - 1]);
++			}
+ 			_sampleClockCounter = 0;
+ 		}
+ 	}
+--- a/Core/NES/NesPpu.cpp
++++ b/Core/NES/NesPpu.cpp
+@@ -827,8 +827,73 @@
+ {
+ 	//Set it to whatever shifter we're filling.
+ 	_spriteIndex = (_cycle - 257) >> 3;
+-	uint8_t* spriteAddr = _secondarySpriteRam + _spriteIndex * 4;
+-	LoadSprite(*spriteAddr, *(spriteAddr + 1), *(spriteAddr + 2), *(spriteAddr + 3), false);
++	LoadSprite(_spriteEntry[0], _spriteEntry[1], _spriteEntry[2], _spriteEntry[3], false);
++}
++
++//Oracle: once OAM2ADDR overflows, OAM2 is full (0x20): the address stays, reading byte 0, until it is
++//cleared by a line rendered at dots 64, 256 and 339 (AccuracyCoin's Frozen OAM2 Increment)
++template<class T> void NesPpu<T>::StepSecondaryOam()
++{
++	if(_secondaryOamAddr < 0x20) {
++		_secondaryOamAddr++;
++	}
++}
++
++//Oracle: background fetches latch the low byte of their address on the first dot and read on the second.
++//MesenCE reads on the first; the next two functions redo the read when a register access changes it.
++template<class T> bool NesPpu<T>::IsFetchingTile()
++{
++	return !_mapper->HasCustomReadVram() && _scanline < 240 && _renderingEnabled && _prevRenderingEnabled && (_cycle <= 256 || (_cycle >= 321 && _cycle <= 336));
++}
++
++//Oracle: $2006 changed v between the two dots (AccuracyCoin's Hybrid Addresses)
++template<class T> void NesPpu<T>::OnVramAddrChangedInFetch(uint16_t oldAddr)
++{
++	const uint8_t dot = _cycle & 0x07;
++	const uint8_t fineY = _videoRamAddr >> 12;
++	if(dot == 1) {
++		_ppuBusAddress = (GetNameTableAddr() & 0xFF00) | (oldAddr & 0xFF);
++		_tile.TileAddr = (_mapper->DebugReadVram(_ppuBusAddress) << 4) | _control.BackgroundPatternAddr;
++	} else if(dot == 3) {
++		const uint8_t oldLow = 0xC0 | ((oldAddr >> 4) & 0x38) | ((oldAddr >> 2) & 0x07);
++		const uint8_t shift = ((_videoRamAddr >> 4) & 0x04) | (_videoRamAddr & 0x02);
++		_ppuBusAddress = (GetAttributeAddr() & 0xFF00) | oldLow;
++		_tile.PaletteOffset = ((_mapper->DebugReadVram(_ppuBusAddress) >> shift) & 0x03) << 2;
++	}
++	if(dot >= 1 && dot <= 6) {
++		_tile.TileAddr = (_tile.TileAddr & ~0x07) | fineY;
++	}
++}
++
++//Oracle: $2007 reads on the first dot (AccuracyCoin's ALE + Read)
++template<class T> uint8_t NesPpu<T>::ReadDuringAddressLatch()
++{
++	const uint16_t high = _ppuBusAddress & 0xFF00;
++	uint8_t data = 0;
++	switch(_cycle & 0x07) {
++		case 1: data = _tile.HighByte; break;
++		case 3: data = (uint8_t)(_tile.TileAddr >> 4); break;
++		case 5: data = _mapper->DebugReadVram(GetAttributeAddr()); break;
++		case 7: data = _tile.LowByte; break;
++	}
++
++	//The latch is transparent while the bus carries the data read
++	for(int i = 0; i < 2; i++) {
++		_ppuBusAddress = high | data;
++		data = _mapper->DebugReadVram(_ppuBusAddress);
++	}
++
++	switch(_cycle & 0x07) {
++		case 1: _tile.TileAddr = (data << 4) | (_videoRamAddr >> 12) | _control.BackgroundPatternAddr; break;
++		case 3: {
++			const uint8_t shift = ((_videoRamAddr >> 4) & 0x04) | (_videoRamAddr & 0x02);
++			_tile.PaletteOffset = ((data >> shift) & 0x03) << 2;
++			break;
++		}
++		case 5: _tile.LowByte = data; break;
++		case 7: _tile.HighByte = data; break;
++	}
++	return data;
+ }
+ 
+ template<class T> void NesPpu<T>::ShiftTileRegisters()
+@@ -959,6 +1024,7 @@
+ 				IncHorizontalScrolling();
+ 				if(_cycle == 256) {
+ 					IncVerticalScrolling();
++					_secondaryOamAddr = 0;
+ 				}
+ 			}
+ 			LoadTileInfo();
+@@ -996,7 +1062,12 @@
+ 			}
+ 			//Increment OAM2ADDR during the first 4 dots of each set of 8. There is special behavior where the first set of 8 skips the
+ 			//first increment (because OAM2ADDR is being cleared), and an extra increment is done after the last set of 8.
+-			_secondaryOamAddr += !((_cycle - 1) & 4);
++			if(!((_cycle - 1) & 4)) {
++				if(_cycle != 257) {
++					StepSecondaryOam();
++				}
++				_spriteEntry[(_cycle - 1) & 3] = _secondarySpriteRam[_secondaryOamAddr & 0x1F];
++			}
+ 		}
+ 		if(_cycle == 257) {
+ 			_spriteIndex = 0;
+@@ -1004,16 +1075,13 @@
+ 			if(_prevRenderingEnabled) {
+ 				//copy horizontal scrolling value from t
+ 				_videoRamAddr = (_videoRamAddr & ~0x041F) | (_tmpVideoRamAddr & 0x041F);
+-
+-				//This is reset during dots 256.5-257.0, overriding the increment that would happen in 257.
+-				_secondaryOamAddr = 0;
+ 			}
+ 		}
+ 	} else if(_cycle >= 321 && _cycle <= 336) {
+ 		if(_prevRenderingEnabled) {
+ 			if(_cycle == 321) {
+ 				//Do the final increment, which follows the last set of 8 sprite fetch dots.
+-				_secondaryOamAddr++;
++				StepSecondaryOam();
+ 			} else if(_prevRenderingEnabled && (_cycle == 328 || _cycle == 336)) {
+ 				IncHorizontalScrolling();
+ 			}
+@@ -1029,6 +1097,7 @@
+ 
+ 		if(IsRenderingEnabled()) {
+ 			_tile.TileAddr = ReadVram(GetNameTableAddr());
++			_secondaryOamAddr = 0;
+ 
+ 			//Set sprite shifters to "count" mode (only if rendering is enabled)
+ 			//Only do this if the shifter did not finish counting already (which can happen in
+@@ -1080,7 +1149,6 @@
+ {
+ 	_sprite0Added = false;
+ 	_spriteInRange = false;
+-	_secondaryOamAddr = 0;
+ 
+ 	_overflowBugCounter = 0;
+ 
+@@ -1119,7 +1187,12 @@
+ 		_oamCopybuffer = 0xFF;
+ 		_secondarySpriteRam[_secondaryOamAddr & 0x1F] = 0xFF;
+ 
+-		_secondaryOamAddr += !(_cycle & 1);
++		if(!(_cycle & 1)) {
++			StepSecondaryOam();
++		}
++		if(_cycle == 64) {
++			_secondaryOamAddr = 0;
++		}
+ 	} else {
+ 		if(_cycle & 0x01) {
+ 			if(_cycle == 65) {
+@@ -1466,7 +1539,9 @@
+ 			_currentOutputBuffer = (_currentOutputBuffer == _outputBuffers[0]) ? _outputBuffers[1] : _outputBuffers[0];
+ 			_emu->AddDebugEvent<CpuType::Nes>(DebugEventType::BgColorChange);
+ 		} else if(_prevRenderingEnabled) {
+-			_secondaryOamAddr = 0;
++			if(_secondaryOamAddr < 0x20) {
++				_secondaryOamAddr = 0;
++			}
+ 
+ 			if(_scanline > 0 || (!(_frameCount & 0x01) || _region != ConsoleRegion::Ntsc || GetPpuModel() != PpuModel::Ppu2C02)) {
+ 				//Set bus address to the tile address calculated from the unused NT fetches at the end of the previous scanline
+@@ -1475,7 +1550,7 @@
+ 			}
+ 		}
+ 	} else if(_scanline == 240) {
+-		if(_prevRenderingEnabled) {
++		if(_prevRenderingEnabled && _secondaryOamAddr < 0x20) {
+ 			_secondaryOamAddr = 0;
+ 		}
+ 		//At the start of vblank, the bus address is set back to VideoRamAddr.
+@@ -1545,6 +1620,7 @@
+ 	if(_updateVramAddrDelay > 0) {
+ 		_updateVramAddrDelay--;
+ 		if(_updateVramAddrDelay == 0) {
++			const uint16_t oldAddr = _videoRamAddr;
+ 			if(_console->GetNesConfig().EnablePpu2006ScrollGlitch && _scanline < 240 && IsRenderingEnabled()) {
+ 				//When a $2006 address update lands on the Y or X increment, the written value is bugged and is ANDed with the incremented value
+ 				if(_cycle == 257) {
+@@ -1569,6 +1645,8 @@
+ 				//Trigger bus address change when setting the vram address - needed by MMC3 IRQ counter
+ 				//"4) Should be clocked when A12 changes to 1 via $2006 write"
+ 				SetBusAddress(_videoRamAddr & 0x3FFF);
++			} else if(IsFetchingTile()) {
++				OnVramAddrChangedInFetch(oldAddr);
+ 			}
+ 
+ 			_emu->AddDebugEvent<CpuType::Nes>(DebugEventType::BgColorChange);
+@@ -1596,6 +1674,10 @@
+ 		_ppuMemoryDataReadStateMachine--;
+ 		if(_ppuMemoryDataReadStateMachine == 0) {
+ 			_memoryReadBuffer = ReadVram(_ppuBusAddress & 0x3FFF, MemoryOperationType::Read);
++			//Dots 1 and 321 have no background fetch before them
++			if((_cycle & 0x01) && _cycle != 1 && _cycle != 321 && IsFetchingTile()) {
++				_memoryReadBuffer = ReadDuringAddressLatch();
++			}
+ 			_needVideoRamIncrement = true;
+ 		}
+ 		_needStateUpdate = true;
+@@ -1641,6 +1723,7 @@
+ 	SVArray(_paletteRam, 0x20);
+ 	SVArray(_spriteRam, 0x100);
+ 	SVArray(_secondarySpriteRam, 0x20);
++	SVArray(_spriteEntry, 4);
+ 	SVArray(_openBusDecayStamp, 8);
+ 
+ 	SV(_spriteRamAddr);
+--- a/Core/NES/NesPpu.h
++++ b/Core/NES/NesPpu.h
+@@ -47,6 +47,11 @@
+ 	void ProcessStatusRegOpenBus(uint8_t& openBusMask, uint8_t& returnValue);
+ 
+ 	__forceinline void UpdateVideoRamAddr();
++	//Oracle: hardware effects MesenCE does not have
++	void StepSecondaryOam();
++	bool IsFetchingTile();
++	void OnVramAddrChangedInFetch(uint16_t oldAddr);
++	uint8_t ReadDuringAddressLatch();
+ 	__forceinline void IncVerticalScrolling();
+ 	__forceinline void IncHorizontalScrolling();
+ 	__forceinline uint16_t GetNameTableAddr();
+--- a/Core/NES/BaseNesPpu.h
++++ b/Core/NES/BaseNesPpu.h
+@@ -54,6 +54,8 @@
+ 	////////////////////////
+ 	uint8_t _paletteRam[0x20] = {};
+ 	uint8_t _secondarySpriteRam[0x20] = {};
++	//Oracle: the OAM2 entry of the sprite being fetched
++	uint8_t _spriteEntry[4] = {};
+ 	////////////////////////
+ 	//128 : end of cache line
+ 	////////////////////////
+--- a/Core/NES/BaseMapper.h
++++ b/Core/NES/BaseMapper.h
+@@ -263,6 +263,9 @@
+ 	virtual uint8_t MapperReadVram(uint16_t addr, MemoryOperationType operationType);
+ 	virtual void MapperWriteVram(uint16_t addr, uint8_t value);
+ 
++	//Oracle: whether reads go through MapperReadVram
++	bool HasCustomReadVram() { return _hasCustomReadVram; }
++
+ 	__forceinline uint8_t ReadVram(uint16_t addr, MemoryOperationType type = MemoryOperationType::PpuRenderingRead)
+ 	{
+ 		uint8_t value;
+@@ -306,4 +309,4 @@
+ 	bool HasPrgChrChanges();
+ 	void CopyPrgChrRom(BaseMapper* mapper);
+ 	void SwapMemoryAccess(BaseMapper* sub, bool mainHasAccess);
+-};
+\ No newline at end of file
++};
+--- a/Core/NES/APU/ApuTimer.h
++++ b/Core/NES/APU/ApuTimer.h
+@@ -10,6 +10,8 @@
+ {
+ private:
+ 	uint32_t _previousCycle;
++	//Oracle: cycle of the last reload
++	uint32_t _reloadCycle = UINT32_MAX;
+ 	uint16_t _timer = 0;
+ 	uint16_t _period = 0;
+ 	int8_t _lastOutput = 0;
+@@ -30,6 +32,7 @@
+ 		_timer = 0;
+ 		_period = 0;
+ 		_previousCycle = 0;
++		_reloadCycle = UINT32_MAX;
+ 		_lastOutput = 0;
+ 	}
+ 
+@@ -63,6 +66,7 @@
+ 
+ 		if(cyclesToRun > _timer) {
+ 			_previousCycle += _timer + 1;
++			_reloadCycle = _previousCycle;
+ 			_timer = _period;
+ 			return true;
+ 		}
+@@ -77,6 +81,14 @@
+ 		_period = period;
+ 	}
+ 
++	//Oracle: a new period written on the cycle the timer reloads is the one it reloads with
++	void ReloadIfExpired()
++	{
++		if(_reloadCycle == _previousCycle) {
++			_timer = _period;
++		}
++	}
++
+ 	uint16_t GetPeriod()
+ 	{
+ 		return _period;
+@@ -94,6 +106,7 @@
+ 
+ 	__forceinline void EndFrame()
+ 	{
++		_reloadCycle -= _previousCycle;
+ 		_previousCycle = 0;
+ 	}
+-};
+\ No newline at end of file
++};
+--- a/Core/NES/APU/DeltaModulationChannel.cpp
++++ b/Core/NES/APU/DeltaModulationChannel.cpp
+@@ -199,6 +199,7 @@
+ 			//"The rate determines for how many CPU cycles happen between changes in the output level during automatic delta-encoded sample playback."
+ 			//Because BaseApuChannel does not decrement when setting _timer, we need to actually set the value to 1 less than the lookup table
+ 			_timer.SetPeriod((NesApu::GetApuRegion(_console) == ConsoleRegion::Ntsc ? _dmcPeriodLookupTableNtsc : _dmcPeriodLookupTablePal)[value & 0x0F] - 1);
++			_timer.ReloadIfExpired();
+ 
+ 			if(!_irqEnabled) {
+ 				_console->GetCpu()->ClearIrqSource(IRQSource::DMC);
+--- /dev/null
++++ b/Core/NES/NesOracleHooks.h
+@@ -0,0 +1,22 @@
++#pragma once
++#include "pch.h"
++
++//Oracle instrumentation (added by the NES-for-Roblox oracle patch, not part of MesenCE)
++class INesOracleHooks
++{
++public:
++	//Per-channel level after all deltas at one CPU cycle were applied (only channels whose level changed)
++	virtual void OnAudioLevel(bool isSubConsole, uint64_t cpuCycle, uint32_t channel, int16_t level) = 0;
++	//Interleaved stereo 96kHz samples read from blip_buf
++	virtual void OnAudioSamples(bool isSubConsole, const int16_t* samples, size_t sampleCount) = 0;
++	//Called after NesConsole::RunFrame's APU end-of-frame flush
++	virtual void OnFrameEnd() = 0;
++	//Called before each instruction executes
++	virtual void OnCpuInstruction(bool isSubConsole, uint64_t cycle, uint16_t pc, uint8_t a, uint8_t x, uint8_t y, uint8_t sp, uint8_t ps, int32_t scanline, uint32_t dot) = 0;
++	//Called when the console creates its EPSM
++	virtual void OnEpsmCreated(bool isSubConsole) = 0;
++	//One EPSM sample (after GenerateSamples), at the OPN's native rate
++	virtual void OnEpsmSample(bool isSubConsole, int16_t left, int16_t right) = 0;
++};
++
++extern INesOracleHooks* NesOracleHooksInstance;
