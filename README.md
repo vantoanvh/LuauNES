@@ -23,7 +23,7 @@ A fast, accurate **NES** emulator for Roblox, written in Luau. Version 2 is a fu
 1. Insert `NES.rbxm` from the [latest release](https://github.com/vantoanvh/LuauNES/releases/latest) into
    `ReplicatedStorage`.
 2. Turn your ROM into a ModuleScript with the [converter](https://vantoanvh.github.io/LuauNES/) (keep **Buffer** turned
-   on), and insert it as `ReplicatedStorage.Rom`.
+   on), and insert it as `ReplicatedStorage.Rom`. The module returns `{ FileName, Data }`.
 3. Run the emulator from a client script:
 
 ```luau
@@ -36,7 +36,8 @@ local NewScreen = require(ReplicatedStorage.Nes.Roblox.Screen)
 local NewAudio = require(ReplicatedStorage.Nes.Roblox.Audio)
 local NewPlayer = require(ReplicatedStorage.Nes.Roblox.Player)
 
-local Console = Nes.New(require(ReplicatedStorage.Rom), { FileName = "Game.nes" })
+local Rom = require(ReplicatedStorage.Rom)
+local Console = Nes.New(Rom.Data, { FileName = Rom.FileName })
 
 local Screen = NewScreen()
 script.Parent.Display.ImageContent = Screen.Content -- an ImageLabel
